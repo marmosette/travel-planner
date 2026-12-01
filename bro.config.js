@@ -6,7 +6,7 @@ module.exports = {
     htmlTemplatePath: 'bro.html',
     webpackConfig: {
         output: {
-            publicPath: `/static/${pkg.name}/${pkg.version}/`,
+            publicPath: `/apps/${pkg.name}/${process.env.VERSION || pkg.version}/`,
         },
         plugins: [
             new webpack.ProvidePlugin({ React: 'react' }),
