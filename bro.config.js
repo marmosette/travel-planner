@@ -19,7 +19,7 @@ module.exports = {
     plugins: [new webpack.ProvidePlugin({ React: 'react' })],
   },
   navigations: {
-    'atlas.main': '/atlas-travel',
+    'atlas.main': '/travelplanner',
   },
   features: {
     atlas: {

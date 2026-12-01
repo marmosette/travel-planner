@@ -1,24 +1,40 @@
 const { z } = require('zod')
-
-const { COUNTRY_BY_ID } = require('./catalog')
 const { formatMoney, plural } = require('./generator')
 
 const AI_TIMEOUT_MS = Number(process.env.GIGACHAT_TIMEOUT_MS || 40000)
+
+const slug = z
+  .string()
+  .min(1)
+  .max(80)
+  .regex(/^[a-z0-9-]+$/, 'id must be a lowercase slug')
+
+const HotelSchema = z.object({
+  id: slug,
+  name: z.string().min(1).max(120),
+  area: z.string().min(1).max(80),
+  tier: z.number().int().min(1).max(5),
+  basePrice: z.number().int().min(0),
+  priceStatus: z.enum(['estimated', 'verified', 'demo']).default('estimated'),
+  rating: z.number().min(0).max(10).optional(),
+  reviews: z.number().int().min(0).optional(),
+  tags: z.array(z.string().min(1).max(40)).max(8).optional(),
+  description: z.string().min(1).max(400).optional(),
+})
+
+const CitySchema = z.object({
+  id: slug,
+  name: z.string().min(1).max(80),
+  nights: z.number().int().min(1).max(21),
+  why: z.string().max(320).optional(),
+  hotels: z.array(HotelSchema).min(1).max(6),
+})
 
 const AiPlanSchema = z.object({
   title: z.string().min(3).max(120).optional(),
   subtitle: z.string().min(3).max(160).optional(),
   aiNote: z.string().min(10).max(900).optional(),
-  cities: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        nights: z.number().int().min(1).max(21),
-        why: z.string().max(320).optional(),
-      })
-    )
-    .min(1)
-    .max(6),
+  cities: z.array(CitySchema).min(1).max(6),
   hotels: z.record(z.string()).optional(),
   days: z
     .array(
@@ -41,42 +57,58 @@ const getModelName = () => process.env.GIGACHAT_MODEL || 'GigaChat'
 
 const buildPrompt = (baseTrip, request) => {
   const country = baseTrip.country
-  const catalogCountry = COUNTRY_BY_ID.get(country.id)
-  const cityLines = catalogCountry.cities.map((city) => {
-    const hotels = city.hotels
-      .map((hotel) => `${hotel.id} (${hotel.name}, ${hotel.tier}★)`)
-      .join(', ')
-    return `- ${city.id}: ${city.name} — ${city.tagline}. Отели: ${hotels}`
-  })
+  const days = baseTrip.stats.days
+  const nights = baseTrip.stats.nights
+  const maxCities = Math.min(nights, 4)
 
   return `Ты — старший куратор путешествий сервиса «Атлас». Собери осмысленный маршрут по заявке клиента.
 
 Заявка:
 - Страна: ${country.name}
-- Даты: ${request.startDate} — ${request.endDate} (${baseTrip.stats.days} дней, ${baseTrip.stats.nights} ночей)
+- Даты: ${request.startDate} — ${request.endDate} (${days} дней, ${nights} ночей)
 - Бюджет: ${formatMoney(request.budget)} ₽ на ${request.travelers} ${plural(request.travelers, 'человека', 'человек', 'человек')}
 - Темп: ${request.pace === 'calm' ? 'спокойный' : request.pace === 'active' ? 'активный' : 'сбалансированный'}
 - Интересы: ${request.interests.length ? request.interests.join(', ') : 'без особых предпочтений'}
 - Пожелания: ${request.notes || 'нет'}
 
-Доступные города и отели (выбирай только эти id):
-${cityLines.join('\n')}
-
 Правила:
-1. Выбери от 1 до ${Math.min(baseTrip.stats.nights, 4)} городов. Сумма ночей должна равняться ${baseTrip.stats.nights}. В каждом городе минимум 1 ночь.
-2. Не включай город, если на него не хватает бюджета или дорога съест больше половины дня.
-3. Отель выбирай по бюджету и темпу, id — строго из списка выше.
-4. Для каждого дня маршрута (${baseTrip.stats.days} дней, даты от ${request.startDate} до ${request.endDate}) придумай короткую тему дня и одну живую заметку. Не повторяй темы.
-5. Пиши по-русски, тепло и конкретно, без штампов «жемчужина» и «незабываемый».
-6. aiNote — 2–3 предложения, почему такой маршрут подходит именно этому человеку.
-7. tips — до 4 неочевидных советов по стране и сезону.
+1. Выбери от 1 до ${maxCities} городов. Сумма ночей должна равняться ${nights}. В каждом городе минимум 1 ночь.
+2. Для каждого города предложи 1–4 отеля. Используй только те, в существовании которых уверен. Цены — ориентировочные, в рублях за двухместный номер за ночь.
+3. Все отели помечай "priceStatus": "estimated".
+4. id города и отеля — строчный слаг латиницей/цифрами через дефис (например "tbilisi", "rooms-hotel-tbilisi"). id отеля уникален в пределах плана.
+5. hotels: карта {cityId: hotelId}, где hotelId — один из отелей, перечисленных в city.hotels для этого города.
+6. Для каждого дня (${days} дней, с ${request.startDate} по ${request.endDate}) придумай короткую тему и одну живую заметку. Не повторяй темы.
+7. Пиши по-русски, тепло и конкретно, без штампов «жемчужина» и «незабываемый».
+8. aiNote — 2–3 предложения, почему маршрут подходит именно этому человеку.
+9. tips — до 4 неочевидных советов по стране и сезону.
 
 Верни ТОЛЬКО валидный JSON без markdown и комментариев:
 {
   "title": "Грузия: Тбилиси, Казбеги и Кахетия",
   "subtitle": "короткая фраза о поездке",
   "aiNote": "почему маршрут подходит",
-  "cities": [{"id": "tbilisi", "nights": 3, "why": "зачем именно этот город"}],
+  "cities": [
+    {
+      "id": "tbilisi",
+      "name": "Тбилиси",
+      "nights": 3,
+      "why": "зачем именно этот город",
+      "hotels": [
+        {
+          "id": "salvo-hotel",
+          "name": "Salvo Hotel",
+          "area": "Старый город",
+          "tier": 4,
+          "basePrice": 9400,
+          "priceStatus": "estimated",
+          "rating": 9.1,
+          "reviews": 846,
+          "tags": ["центр", "завтрак"],
+          "description": "Небольшой отель в двух шагах от площади Свободы."
+        }
+      ]
+    }
+  ],
   "hotels": {"tbilisi": "salvo-hotel"},
   "days": [{"date": "2026-05-12", "theme": "Тбилиси: первое знакомство", "note": "что важно сегодня"}],
   "tips": ["совет"]
@@ -113,6 +145,46 @@ const withTimeout = (promise, timeoutMs, message) =>
     )
   })
 
+const validatePlan = (plan, baseTrip) => {
+  const cityIds = new Set()
+  let totalNights = 0
+
+  for (const city of plan.cities) {
+    if (cityIds.has(city.id)) throw new Error(`Дублирующийся город: ${city.id}`)
+    cityIds.add(city.id)
+    totalNights += city.nights
+
+    const hotelIds = new Set()
+    for (const hotel of city.hotels) {
+      if (hotelIds.has(hotel.id)) throw new Error(`Дублирующийся отель в ${city.id}: ${hotel.id}`)
+      hotelIds.add(hotel.id)
+      if (!hotel.priceStatus) hotel.priceStatus = 'estimated'
+    }
+  }
+
+  if (totalNights !== baseTrip.stats.nights) {
+    throw new Error(`Сумма ночей ${totalNights} ≠ ${baseTrip.stats.nights}`)
+  }
+
+  const hotelMap = {}
+  for (const [cityId, hotelId] of Object.entries(plan.hotels || {})) {
+    const city = plan.cities.find((c) => c.id === cityId)
+    if (!city) continue
+    const hotel = city.hotels.find((h) => h.id === hotelId)
+    if (!hotel) continue
+    hotelMap[cityId] = hotelId
+  }
+
+  // Every city must have exactly one chosen hotel in the final map.
+  for (const city of plan.cities) {
+    if (!hotelMap[city.id]) {
+      hotelMap[city.id] = city.hotels[0].id
+    }
+  }
+
+  return { ...plan, hotels: hotelMap }
+}
+
 const requestAiPlan = async (baseTrip, request) => {
   const credentials = process.env.GIGACHAT_CREDENTIALS || process.env.GIGACHAT_AUTH_KEY
   const { GigaChat } = await import('langchain-gigachat')
@@ -147,38 +219,24 @@ const requestAiPlan = async (baseTrip, request) => {
   if (!parsed) throw new Error('GigaChat вернул ответ без корректного JSON')
 
   const validated = AiPlanSchema.parse(parsed)
-  const knownCities = new Set(catalogCountry.cities.map((city) => city.id))
-  const knownHotels = new Set(
-    catalogCountry.cities.flatMap((city) => city.hotels.map((hotel) => hotel.id))
-  )
-  const cities = validated.cities.filter((city) => knownCities.has(city.id))
-  if (!cities.length) throw new Error('GigaChat не выбрал ни одного города из каталога')
-
-  const hotelMap = {}
-  Object.entries(validated.hotels || {}).forEach(([cityId, hotelId]) => {
-    if (knownCities.has(cityId) && knownHotels.has(String(hotelId))) {
-      hotelMap[cityId] = String(hotelId)
-    }
-  })
+  const safe = validatePlan(validated, baseTrip)
 
   const dayThemes = {}
-  ;(validated.days || []).forEach((day) => {
+  ;(safe.days || []).forEach((day) => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(day.date)) {
-      dayThemes[day.date] = {
-        theme: day.theme || '',
-        note: day.note || '',
-      }
+      dayThemes[day.date] = { theme: day.theme || '', note: day.note || '' }
     }
   })
 
   return {
-    title: validated.title,
-    subtitle: validated.subtitle,
-    aiNote: validated.aiNote,
-    cities,
-    hotels: hotelMap,
+    title: safe.title,
+    subtitle: safe.subtitle,
+    aiNote: safe.aiNote,
+    cities: safe.cities.map(({ hotels, ...rest }) => rest),
+    allHotels: Object.fromEntries(safe.cities.map((c) => [c.id, c.hotels])),
+    hotels: safe.hotels,
     dayThemes,
-    tips: validated.tips || [],
+    tips: safe.tips || [],
     model: getModelName(),
   }
 }
