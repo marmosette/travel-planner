@@ -9,6 +9,11 @@ const babelOptions = {
   ],
 }
 
+moduleFederation: {
+    exposes: { './App': './src/index.tsx' },
+    shared: { react: { singleton: true }, 'react-dom': { singleton: true } },
+}
+
 module.exports = {
   apiPath: 'stubs/api',
   htmlTemplatePath: 'bro.html',
@@ -30,3 +35,6 @@ module.exports = {
     'atlas.api': '/api',
   },
 }
+
+
+
