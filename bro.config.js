@@ -23,7 +23,7 @@ module.exports = {
             }),
         ],
     },
-    navigations: { 'atlas.main': '/travelplanner' },
+    navigations: { 'travel-fun.main': '/travelplanner' },
     features: { atlas: { 'trip.gigachat.enabled': { value: 'true' } } },
-    config: { 'atlas.api': '/api' },
+    config: { 'travel-fun.api': '/api' },
 }
