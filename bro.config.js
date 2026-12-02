@@ -6,7 +6,8 @@ module.exports = {
     htmlTemplatePath: 'bro.html',
     webpackConfig: {
         output: {
-            publicPath: `/apps/${pkg.name}/${process.env.VERSION || pkg.version}/`,
+            //publicPath: `/apps/${pkg.name}/${process.env.VERSION || pkg.version}/`,
+            publicPath: `https://static.brojs.ru/travelplanner/${process.env.VERSION || pkg.version}/`,
         },
         plugins: [
             new webpack.ProvidePlugin({ React: 'react' }),
@@ -17,8 +18,9 @@ module.exports = {
                     './App': './src/index.tsx',
                 },
                 shared: {
-                    react: { singleton: true, requiredVersion: false },
-                    'react-dom': { singleton: true, requiredVersion: false },
+                    react: { singleton: true, eager: true, requiredVersion: false },
+                    'react-dom': { singleton: true, eager: true, requiredVersion: false },
+                    'react-dom/client': { singleton: true, eager: true, requiredVersion: false },
                 },
             }),
         ],
