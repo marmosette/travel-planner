@@ -23,9 +23,9 @@ import { theme } from './theme'
 const getBasename = (): string => {
   if (typeof window === 'undefined') return '/'
   const brojs = (window as unknown as { __BROJS_CONFIG__?: { navigations?: Record<string, string> } }).__BROJS_CONFIG__
-  const navigation = brojs?.navigations?.['atlas.main']
+  const navigation = brojs?.navigations?.['travelplanner.main']
   if (navigation) return navigation.replace(/\/$/, '')
-  if (window.location.pathname.startsWith('/atlas-travel')) return '/atlas-travel'
+  if (window.location.pathname.startsWith('/travelplanner')) return '/travelplanner'
   return '/'
 }
 
