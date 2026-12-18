@@ -1,5 +1,9 @@
 const webpack = require('webpack')
 const pkg = require('./package.json')
+const standalone = process.argv.includes('compile') || process.argv.includes('prom-server')
+if (process.argv.includes('prom-server') || process.argv.includes('server')) {
+    try { process.loadEnvFile() } catch (err) { if (err.code !== 'ENOENT') throw err }
+}
 
 module.exports = {
     apiPath: 'stubs/api',
@@ -7,11 +11,11 @@ module.exports = {
     webpackConfig: {
         output: {
             //publicPath: `/apps/${pkg.name}/${process.env.VERSION || pkg.version}/`,
-            publicPath: `https://static.brojs.ru/travelplanner/${process.env.VERSION || pkg.version}/`,
+            publicPath: standalone ? '/travelplanner-static/' : `https://static.brojs.ru/travelplanner/${process.env.VERSION || pkg.version}/`,
         },
         plugins: [
             new webpack.ProvidePlugin({ React: 'react' }),
-            new webpack.container.ModuleFederationPlugin({
+            ...standalone ? [] : [new webpack.container.ModuleFederationPlugin({
                 name: pkg.name,
                 filename: 'remoteEntry.js',
                 exposes: {
@@ -22,7 +26,7 @@ module.exports = {
                     'react-dom': { singleton: true, eager: true, requiredVersion: false },
                     'react-dom/client': { singleton: true, eager: true, requiredVersion: false },
                 },
-            }),
+            })],
         ],
     },
     navigations: { 'travelplanner.main': '/travelplanner' },

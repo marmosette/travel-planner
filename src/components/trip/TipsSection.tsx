@@ -1,6 +1,6 @@
 import { Box, Flex, SimpleGrid, Text } from '@chakra-ui/react'
 import { motion } from 'framer-motion'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import type { Trip } from '../../types'
 import { Icon } from '../ui/Icon'
@@ -69,7 +69,19 @@ const ChecklistGroup = ({
 )
 
 export const TipsSection = ({ trip }: { trip: Trip }) => {
-  const [checked, setChecked] = useState<Set<string>>(new Set())
+  return <TripTips key={trip.id} trip={trip} />
+}
+
+const TripTips = ({ trip }: { trip: Trip }) => {
+  const storageKey = 'atlas.checklist.' + trip.id
+  const [checked, setChecked] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem(storageKey) || '[]')) }
+    catch { return new Set() }
+  })
+  useEffect(() => {
+    try { localStorage.setItem(storageKey, JSON.stringify([...checked])) }
+    catch { /* Режим без локального хранилища. */ }
+  }, [checked, storageKey])
   const totalItems = trip.checklist.documents.length + trip.checklist.packing.length
   const progress = totalItems ? Math.round((checked.size / totalItems) * 100) : 0
 
@@ -182,7 +194,7 @@ export const TipsSection = ({ trip }: { trip: Trip }) => {
 
           <Flex mt={5} pt={4} borderTop="1px solid" borderColor="line" align="center" gap={2} color="muted" fontSize="10px">
             <Icon name="info" size={13} />
-            Список не сохраняется между визитами — отметьте важное заранее.
+            Отметки сохраняются в этом браузере.
           </Flex>
         </Box>
       </SimpleGrid>

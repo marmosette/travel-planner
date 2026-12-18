@@ -159,7 +159,7 @@ export const DayPlanSection = ({ trip }: { trip: Trip }) => {
         overflowX="auto"
         pb={2}
         mb={5}
-        className="hide-scrollbar"
+        className="hide-scrollbar no-print"
         role="tablist"
         aria-label="Дни поездки"
       >
@@ -207,6 +207,7 @@ export const DayPlanSection = ({ trip }: { trip: Trip }) => {
         boxShadow="var(--shadow-soft)"
         minH="420px"
       >
+        <div className="no-print">
         <AnimatePresence mode="wait">
           <motion.div
             key={day.date}
@@ -218,6 +219,14 @@ export const DayPlanSection = ({ trip }: { trip: Trip }) => {
             <DayContent day={day} />
           </motion.div>
         </AnimatePresence>
+        </div>
+        <div className="print-only">
+          {trip.days.map(item => (
+            <section key={item.date} style={{ breakBefore: 'page' }}>
+              <DayContent day={item} />
+            </section>
+          ))}
+        </div>
       </Box>
     </SectionShell>
   )

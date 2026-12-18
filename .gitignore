@@ -8,3 +8,9 @@ dist
 *.log
 .DS_Store
 screenshots
+
+release/
+.env.*
+!.env.example
+sber.crt
+.atlas-ca-*/
