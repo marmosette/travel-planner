@@ -19,7 +19,7 @@ export const HotelsSection = ({ trip }: { trip: Trip }) => {
           stay ? (
             <Flex align="center" gap={2} bg="cream" border="1px solid" borderColor="line" borderRadius="999px" px={3.5} py={2} flexShrink={0}>
               <Icon name="bed" size={15} style={{ opacity: 0.6 }} />
-              <Text fontSize="11px" fontWeight={700}>{formatMoney(stay.amount)} ₽ за всё проживание</Text>
+              <Text fontSize="11px" fontWeight={700}>{formatMoney(trip.budget.estimatedStay ?? stay.amount)} ₽ за всё проживание</Text>
             </Flex>
           ) : undefined
         }
@@ -64,11 +64,11 @@ export const HotelsSection = ({ trip }: { trip: Trip }) => {
                     <Box>
                       <Text fontFamily="heading" fontSize="2xl" lineHeight="1.15">{hotel.name}</Text>
                       <Flex align="center" gap={2} mt={2} wrap="wrap">
-                        <Flex align="center" gap={1} bg="rgba(217,164,65,0.14)" color="#8A641F" borderRadius="999px" px={2} py={0.8} fontSize="11px" fontWeight={800}>
+                        {hotel.rating != null && <Flex align="center" gap={1} bg="rgba(217,164,65,0.14)" color="#8A641F" borderRadius="999px" px={2} py={0.8} fontSize="11px" fontWeight={800}>
                           <Icon name="star" size={11} />
                           {hotel.rating}
-                        </Flex>
-                        <Text fontSize="10px" color="muted">{hotel.reviews} отзывов · {hotel.area}</Text>
+                        </Flex>}
+                        <Text fontSize="10px" color="muted">{hotel.reviews != null && hotel.reviews + ' отзывов · '}{hotel.area}</Text>
                       </Flex>
                     </Box>
                     <Box textAlign="right" flexShrink={0}>
@@ -114,7 +114,8 @@ export const HotelsSection = ({ trip }: { trip: Trip }) => {
       </SimpleGrid>
 
       <Text mt={4} fontSize="10px" color="muted">
-        * Стоимость рассчитана демо-движком под ваш бюджет и может отличаться от актуальных тарифов отеля.
+        * {trip.budget.stayShortfall ? `Оценка проживания выше выделенной суммы на ${formatMoney(trip.budget.stayShortfall)} ₽. ` : ''}
+        Цены ориентировочные. Уточните стоимость и наличие номеров у отеля.
       </Text>
     </SectionShell>
   )

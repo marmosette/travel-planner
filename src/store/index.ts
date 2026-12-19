@@ -23,12 +23,19 @@ store.subscribe(() => {
   const draftChanged = state.planner.draft !== previousDraft
   if (!tripsChanged && !draftChanged) return
 
+  if (tripsChanged) {
+    saveTrips(state.trips.items)
+    for (const trip of previousTrips) {
+      if (!state.trips.items.some(t => t.id === trip.id)) {
+        try { localStorage.removeItem('atlas.checklist.' + trip.id) } catch { /* Хранилище недоступно. */ }
+      }
+    }
+  }
   previousTrips = state.trips.items
   previousDraft = state.planner.draft
 
   window.clearTimeout(saveTimer)
   saveTimer = window.setTimeout(() => {
-    saveTrips(store.getState().trips.items)
     saveDraft(store.getState().planner.draft)
   }, 350)
 })

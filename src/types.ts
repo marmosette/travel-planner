@@ -75,8 +75,9 @@ export interface Hotel {
   cityName: string
   name: string
   area: string
-  rating: number
-  reviews: number
+  rating?: number
+  reviews?: number
+  priceStatus?: 'estimated' | 'demo'
   tier: number
   tags: string[]
   description: string
@@ -97,6 +98,8 @@ export interface BudgetCategory {
 }
 
 export interface Budget {
+  estimatedStay?: number
+  stayShortfall?: number
   total: number
   totalLabel: string
   perPerson: number
@@ -155,6 +158,7 @@ export interface Transfer {
 }
 
 export interface TripMeta {
+  notice?: string
   source: 'atlas' | 'gigachat'
   model: string
   generatedAt: string
@@ -220,4 +224,18 @@ export interface GenerateResponse {
 export interface CountriesResponse {
   countries: CountryOption[]
   featured: CountryCard[]
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+  provider?: 'atlas' | 'gigachat'
+  notice?: string
+  tripId?: string
+  ids?: string[]
+  draft?: Partial<TripRequest>
+}
+export interface AssistantReply extends Omit<ChatMessage, 'role' | 'content'> {
+  reply: string
+  trip?: Trip
 }

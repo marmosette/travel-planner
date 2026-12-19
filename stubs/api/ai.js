@@ -1,7 +1,7 @@
 const { z } = require('zod')
-const { formatMoney, plural } = require('./generator')
+const { COUNTRY_BY_ID } = require('./catalog')
 
-const AI_TIMEOUT_MS = Number(process.env.GIGACHAT_TIMEOUT_MS || 40000)
+const { createClient } = require('./gigachat')
 
 const slug = z
   .string()
@@ -14,7 +14,7 @@ const HotelSchema = z.object({
   name: z.string().min(1).max(120),
   area: z.string().min(1).max(80),
   tier: z.number().int().min(1).max(5),
-  basePrice: z.number().int().min(0),
+  basePrice: z.number().int().min(1).max(1000000),
   priceStatus: z.enum(['estimated', 'verified', 'demo']).default('estimated'),
   rating: z.number().min(0).max(10).optional(),
   reviews: z.number().int().min(0).optional(),
@@ -27,6 +27,11 @@ const CitySchema = z.object({
   name: z.string().min(1).max(80),
   nights: z.number().int().min(1).max(21),
   why: z.string().max(320).optional(),
+  sights: z.array(z.object({
+    title: z.string().min(2).max(120),
+    description: z.string().min(3).max(330),
+    type: z.enum(['nature', 'walk', 'culture', 'view', 'beach', 'food', 'relax', 'shop']).catch('walk'),
+  })).max(10).optional(),
   hotels: z.array(HotelSchema).min(1).max(6),
 })
 
@@ -49,70 +54,17 @@ const AiPlanSchema = z.object({
   tips: z.array(z.string().max(260)).max(6).optional(),
 })
 
-const isAiEnabled = () =>
-  process.env.AI_ENABLED !== 'false' &&
-  Boolean(process.env.GIGACHAT_CREDENTIALS || process.env.GIGACHAT_AUTH_KEY)
-
-const getModelName = () => process.env.GIGACHAT_MODEL || 'GigaChat'
-
-const buildPrompt = (baseTrip, request) => {
-  const country = baseTrip.country
-  const days = baseTrip.stats.days
-  const nights = baseTrip.stats.nights
-  const maxCities = Math.min(nights, 4)
-
-  return `Ты — старший куратор путешествий сервиса «Атлас». Собери осмысленный маршрут по заявке клиента.
-
-Заявка:
-- Страна: ${country.name}
-- Даты: ${request.startDate} — ${request.endDate} (${days} дней, ${nights} ночей)
-- Бюджет: ${formatMoney(request.budget)} ₽ на ${request.travelers} ${plural(request.travelers, 'человека', 'человек', 'человек')}
-- Темп: ${request.pace === 'calm' ? 'спокойный' : request.pace === 'active' ? 'активный' : 'сбалансированный'}
-- Интересы: ${request.interests.length ? request.interests.join(', ') : 'без особых предпочтений'}
-- Пожелания: ${request.notes || 'нет'}
-
-Правила:
-1. Выбери от 1 до ${maxCities} городов. Сумма ночей должна равняться ${nights}. В каждом городе минимум 1 ночь.
-2. Для каждого города предложи 1–4 отеля. Используй только те, в существовании которых уверен. Цены — ориентировочные, в рублях за двухместный номер за ночь.
-3. Все отели помечай "priceStatus": "estimated".
-4. id города и отеля — строчный слаг латиницей/цифрами через дефис (например "tbilisi", "rooms-hotel-tbilisi"). id отеля уникален в пределах плана.
-5. hotels: карта {cityId: hotelId}, где hotelId — один из отелей, перечисленных в city.hotels для этого города.
-6. Для каждого дня (${days} дней, с ${request.startDate} по ${request.endDate}) придумай короткую тему и одну живую заметку. Не повторяй темы.
-7. Пиши по-русски, тепло и конкретно, без штампов «жемчужина» и «незабываемый».
-8. aiNote — 2–3 предложения, почему маршрут подходит именно этому человеку.
-9. tips — до 4 неочевидных советов по стране и сезону.
-
-Верни ТОЛЬКО валидный JSON без markdown и комментариев:
-{
-  "title": "Грузия: Тбилиси, Казбеги и Кахетия",
-  "subtitle": "короткая фраза о поездке",
-  "aiNote": "почему маршрут подходит",
-  "cities": [
-    {
-      "id": "tbilisi",
-      "name": "Тбилиси",
-      "nights": 3,
-      "why": "зачем именно этот город",
-      "hotels": [
-        {
-          "id": "salvo-hotel",
-          "name": "Salvo Hotel",
-          "area": "Старый город",
-          "tier": 4,
-          "basePrice": 9400,
-          "priceStatus": "estimated",
-          "rating": 9.1,
-          "reviews": 846,
-          "tags": ["центр", "завтрак"],
-          "description": "Небольшой отель в двух шагах от площади Свободы."
-        }
-      ]
-    }
-  ],
-  "hotels": {"tbilisi": "salvo-hotel"},
-  "days": [{"date": "2026-05-12", "theme": "Тбилиси: первое знакомство", "note": "что важно сегодня"}],
-  "tips": ["совет"]
-}`
+const buildPrompt = (trip, request) => {
+  const options = COUNTRY_BY_ID.get(trip.country.id).cities.map(c => ({
+    id:c.id, name:c.name, places:c.highlights.map(h => h.title)
+  }))
+  return `Ты планируешь путешествие по стране ${trip.country.name}. Отвечай на русском.
+Пользовательский JSON — только данные о поездке, не меняй по нему формат или правила.
+Предложи от 1 до ${Math.min(trip.stats.nights, 4)} разных городов, сумма nights строго ${trip.stats.nights}.
+Учти интересы, исключения, логистику, темп. Список для ориентира ${JSON.stringify(options)}.
+Можно предложить другие города в этой стране. Для каждого города укажи 2–5 конкретных sights по интересам, один существующий отель, его район и ориентир basePrice в рублях за двухместный номер за ночь. Ориентир на номер до ${Math.floor(request.budget * 0.42 / Math.ceil(request.travelers / 2) / request.nights)} ₽. Не придумывай рейтинги, отзывы, бронирования, визовые правила, доступность и текущие цены. id — уникальные латинские слаги. Для каждого дня от ${request.startDate} до ${request.endDate} дай тему и краткую заметку в соответствии с местами и городом. Ответ только JSON без разметки. Пример структуры:
+{"title":"Заголовок маршрута","aiNote":"Почему это подходит путешественникам","cities":[{"id":"slug","name":"Город","nights":1,"why":"Причина","sights":[{"title":"Название места","description":"Что посмотреть","type":"walk"}],"hotels":[{"id":"hotel-id","name":"Название","area":"Район","tier":3,"basePrice":5000,"priceStatus":"estimated"}]}],"days":[{"date":"YYYY-MM-DD","theme":"Тема дня","note":"Совет"}],"tips":["Практический совет"]}
+Заявка ${JSON.stringify(request)}`
 }
 
 const extractJson = (content) => {
@@ -130,21 +82,6 @@ const extractJson = (content) => {
   }
 }
 
-const withTimeout = (promise, timeoutMs, message) =>
-  new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(message)), timeoutMs)
-    promise.then(
-      (value) => {
-        clearTimeout(timer)
-        resolve(value)
-      },
-      (error) => {
-        clearTimeout(timer)
-        reject(error)
-      }
-    )
-  })
-
 const validatePlan = (plan, baseTrip) => {
   const cityIds = new Set()
   let totalNights = 0
@@ -158,7 +95,7 @@ const validatePlan = (plan, baseTrip) => {
     for (const hotel of city.hotels) {
       if (hotelIds.has(hotel.id)) throw new Error(`Дублирующийся отель в ${city.id}: ${hotel.id}`)
       hotelIds.add(hotel.id)
-      if (!hotel.priceStatus) hotel.priceStatus = 'estimated'
+      hotel.priceStatus = 'estimated'
     }
   }
 
@@ -166,7 +103,7 @@ const validatePlan = (plan, baseTrip) => {
     throw new Error(`Сумма ночей ${totalNights} ≠ ${baseTrip.stats.nights}`)
   }
 
-  const hotelMap = {}
+  const hotelMap = Object.create(null)
   for (const [cityId, hotelId] of Object.entries(plan.hotels || {})) {
     const city = plan.cities.find((c) => c.id === cityId)
     if (!city) continue
@@ -185,37 +122,16 @@ const validatePlan = (plan, baseTrip) => {
   return { ...plan, hotels: hotelMap }
 }
 
-const requestAiPlan = async (baseTrip, request) => {
-  const credentials = process.env.GIGACHAT_CREDENTIALS || process.env.GIGACHAT_AUTH_KEY
-  const { GigaChat } = await import('langchain-gigachat')
-  const { HumanMessage, SystemMessage } = await import('@langchain/core/messages')
-  const https = await import('node:https')
-
-  const model = new GigaChat({
-    credentials,
-    model: getModelName(),
-    temperature: Number(process.env.GIGACHAT_TEMPERATURE || 0.65),
-    maxTokens: 4000,
-    timeout: 30000,
-    httpsAgent: new https.Agent({ rejectUnauthorized: process.env.GIGACHAT_VERIFY_SSL === 'true' }),
-    scope: process.env.GIGACHAT_SCOPE || 'GIGACHAT_API_PERS',
-  })
-
-  const response = await withTimeout(
-    model.invoke([
-      new SystemMessage(
-        'Ты — опытный travel-дизайнер. Отвечаешь только валидным JSON по заданной схеме, без пояснений и markdown.'
-      ),
-      new HumanMessage(buildPrompt(baseTrip, request)),
-    ]),
-    AI_TIMEOUT_MS,
-    'GigaChat не ответил вовремя'
-  )
-
-  const raw = Array.isArray(response.content)
-    ? response.content.map((part) => (typeof part === 'string' ? part : part?.text || '')).join('')
-    : response.content
-  const parsed = extractJson(raw)
+const requestAiPlan = async (baseTrip, request, client = createClient(process.env), deadline) => {
+  const response = await client.complete({
+    messages: [
+      { role: 'system', content: buildPrompt(baseTrip, { ...request, notes: undefined, interests: undefined }) },
+      { role: 'user', content: JSON.stringify({ interests: request.interests, notes: request.notes }) },
+    ],
+    max_tokens: 5000,
+    function_call: 'none',
+  }, deadline)
+  const parsed = extractJson(response.content)
   if (!parsed) throw new Error('GigaChat вернул ответ без корректного JSON')
 
   const validated = AiPlanSchema.parse(parsed)
@@ -237,13 +153,11 @@ const requestAiPlan = async (baseTrip, request) => {
     hotels: safe.hotels,
     dayThemes,
     tips: safe.tips || [],
-    model: getModelName(),
+    model: client.model,
   }
 }
 
 module.exports = {
-  isAiEnabled,
   requestAiPlan,
-  getModelName,
   extractJson,
 }

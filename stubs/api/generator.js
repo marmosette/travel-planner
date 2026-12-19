@@ -1,5 +1,3 @@
-const crypto = require('node:crypto')
-
 const { COUNTRIES, findCountry } = require('./catalog')
 
 const MS_DAY = 24 * 60 * 60 * 1000
@@ -74,7 +72,7 @@ const parseDate = (value) => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''))
   if (!match) return null
   const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
-  return Number.isNaN(date.getTime()) ? null : date
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0,10) !== value ? null : date
 }
 
 const toIso = (date) => date.toISOString().slice(0, 10)
@@ -115,12 +113,14 @@ const hashSeed = (value) => {
 
 const resolveCountry = (request) => {
   if (request.country && request.country !== 'surprise') {
-    return findCountry(request.country) || COUNTRIES[0]
+    const match = findCountry(request.country)
+    if (!match) throw new Error('Направление не найдено')
+    return match
   }
   const start = parseDate(request.startDate) || new Date()
   const month = start.getUTCMonth() + 1
   const budget = Number(request.budget) || 100000
-  const affordable = COUNTRIES.filter((item) => item.fromPrice <= budget * 1.15)
+  const affordable = COUNTRIES.filter((item) => item.fromPrice * request.travelers <= budget)
   const pool = affordable.length ? affordable : COUNTRIES
   const sorted = [...pool].sort((left, right) => {
     const leftSeason = left.bestMonths.includes(month) ? 0 : 1
@@ -133,6 +133,12 @@ const resolveCountry = (request) => {
   return shortlist[seed % shortlist.length]
 }
 
+const preferenceTypes = (request) => {
+  const map = { 'Пляжи':['beach'], 'Природа':['nature','view'], 'История':['culture'], 'Музеи':['culture'],
+    'Архитектура':['walk','culture'], 'Активный отдых':['nature','walk'], 'Гастрономия':['food'], 'Шопинг':['shop'] }
+  return request.interests.flatMap(i => Object.hasOwn(map, i) ? map[i] : [])
+}
+
 const pickCities = (country, request, nights) => {
   const pace = request.pace || 'balanced'
   let count = Math.ceil(nights / 2.7)
@@ -140,7 +146,14 @@ const pickCities = (country, request, nights) => {
   if (pace === 'active') count += 1
   count = clamp(count, 1, country.cities.length)
   count = Math.min(count, nights)
-  return country.cities.slice(0, count)
+  const preferred = preferenceTypes(request)
+  const score = (city) => {
+    const named = request.notes.toLowerCase().includes(city.name.toLowerCase()) ? 100 : 0
+    const coast = preferred.includes('beach') && city.highlights.some(h => h.type === 'beach') ? 10 : 0
+    const mountain = preferred.includes('nature') && city.scene==='mountains' ? 5 : 0
+    return named + coast + mountain + city.highlights.filter(h => preferred.includes(h.type)).length
+  }
+  return [...country.cities].sort((a,b) => score(b) - score(a)).slice(0, count)
 }
 
 const allocateNights = (cities, totalNights) => {
@@ -174,17 +187,21 @@ const normalizeRequest = (input = {}) => {
 
   const budget = Math.round(Number(input.budget))
   if (!Number.isFinite(budget) || budget < 30000) throw new Error('Бюджет должен быть не меньше 30 000 ₽')
-  if (budget > 5000000) throw new Error('Бюджет слишком большой для демо-расчёта')
+  if (budget > 5000000) throw new Error('Максимальный бюджет — 5 000 000 ₽')
 
-  const travelers = clamp(Math.round(Number(input.travelers) || 1), 1, 8)
+  const travelers = Number(input.travelers ?? 1)
+  if (!Number.isInteger(travelers) || travelers < 1 || travelers > 8) throw new Error('Укажите от 1 до 8 путешественников')
+  const name = typeof input.country === 'string' ? input.country.trim().toLowerCase() : ''
+  const selected = COUNTRIES.find(c => c.id === name || c.name.toLowerCase() === name)
+  if (!selected && name !== 'surprise') throw new Error('Выберите страну из каталога или «Удивите меня»')
   const interests = Array.isArray(input.interests)
-    ? input.interests.filter((item) => typeof item === 'string').slice(0, 8)
+    ? input.interests.filter((item) => typeof item === 'string' && item.length <= 60).slice(0, 8)
     : []
   const pace = ['calm', 'balanced', 'active'].includes(input.pace) ? input.pace : 'balanced'
   const notes = typeof input.notes === 'string' ? input.notes.trim().slice(0, 500) : ''
 
   return {
-    country: typeof input.country === 'string' ? input.country.slice(0, 80) : 'surprise',
+    country: selected?.id || 'surprise',
     startDate: toIso(start),
     endDate: toIso(end),
     budget,
@@ -234,9 +251,7 @@ const buildCities = (request, country, cityPlan, aiHotels) => {
   const cities = cityPlan.map((item) => {
     const { city, nights, why } = item
     const hotel = pickHotel(city, nightlyAllowance, aiHotels[city.id])
-    let pricePerNight = roundTo(nightlyAllowance * 0.95, 100)
-    pricePerNight = clamp(pricePerNight, Math.round(hotel.basePrice * 0.7), Math.round(hotel.basePrice * 1.4))
-    pricePerNight = clamp(pricePerNight, 2200, 90000)
+    const pricePerNight = hotel.basePrice
     const total = pricePerNight * nights * rooms
     const record = {
       id: `${city.id}-${hotel.id}`,
@@ -244,11 +259,11 @@ const buildCities = (request, country, cityPlan, aiHotels) => {
       cityName: city.name,
       name: hotel.name,
       area: hotel.area,
-      rating: hotel.rating,
-      reviews: hotel.reviews,
+      priceStatus: hotel.priceStatus || 'demo',
+      ...(hotel.priceStatus === 'estimated' ? {} : {rating: hotel.rating, reviews: hotel.reviews}),
       tier: hotel.tier,
-      tags: hotel.tags,
-      description: hotel.description,
+      tags: hotel.tags || [],
+      description: hotel.description || 'Уточните цену, расположение и условия отмены перед бронированием.',
       pricePerNight,
       nights,
       rooms,
@@ -280,18 +295,9 @@ const buildCities = (request, country, cityPlan, aiHotels) => {
 
 const buildBudget = (request, hotels) => {
   const rooms = Math.ceil(request.travelers / 2)
-  let accommodation = hotels.reduce((sum, hotel) => sum + hotel.total, 0)
-  const cap = request.budget * 0.55
-
-  if (accommodation > cap) {
-    const scale = cap / accommodation
-    hotels.forEach((hotel) => {
-      hotel.pricePerNight = roundTo(hotel.pricePerNight * scale, 100)
-      hotel.total = hotel.pricePerNight * hotel.nights * hotel.rooms
-    })
-    accommodation = hotels.reduce((sum, hotel) => sum + hotel.total, 0)
-  }
-
+  const estimatedStay = hotels.reduce((sum, hotel) => sum + hotel.total, 0)
+  // A spending limit is not a quote. Never scale down a hotel's estimated rate to fit.
+  const accommodation = Math.min(estimatedStay, Math.floor(request.budget * 0.55))
   const remaining = request.budget - accommodation
   const food = roundTo(remaining * 0.36)
   const transport = roundTo(remaining * 0.31)
@@ -315,6 +321,8 @@ const buildBudget = (request, hotels) => {
 
   return {
     total,
+    estimatedStay,
+    stayShortfall: estimatedStay - accommodation,
     totalLabel: `${formatMoney(total)} ₽`,
     perPerson: Math.round(total / request.travelers),
     perPersonLabel: `${formatMoney(total / request.travelers)} ₽ / чел.`,
@@ -340,8 +348,18 @@ const event = (time, title, description, type, options = {}) => ({
 
 const pickHighlight = (city, used, wantedTypes) => {
   const available = city.highlights.filter((item) => !used.has(item.title))
-  const pool = available.length ? available : city.highlights
-  const preferred = pool.find((item) => wantedTypes.includes(item.type))
+  if (!available.length) {
+    const spare = [
+      ['Прогулка по соседнему району', 'Выберите на карте квартал рядом с отелем и загляните в местную кофейню.'],
+      ['Местные лавки', 'Зайдите в небольшие магазины за сувенирами и продуктами.'],
+      ['Время для отдыха', 'Сделайте перерыв или вернитесь в понравившееся место.'],
+      ['Фотопрогулка', 'Пройдите пешком от отеля к центру и снимите детали городской архитектуры.'],
+    ][used.size % 4]
+    used.add('free-' + used.size)
+    return { title:spare[0], description:spare[1], type:'free', duration:'1 ч', area:city.name }
+  }
+  const pool = available
+  const preferred = wantedTypes.map(type => pool.find(item => item.type === type)).find(Boolean)
   const chosen = preferred || pool[0]
   used.add(chosen.title)
   return chosen
@@ -386,16 +404,17 @@ const buildDays = (request, country, cities, hotels, themes = {}) => {
     const lunchDish = dishes[(dishIndex + 1) % dishes.length]
     const dinnerDish = dishes[(dishIndex + 2) % dishes.length]
     dishIndex += 1
-    const hasBreakfast = hotel.tags.includes('завтрак')
+    const morningHotel = isTransfer ? hotels[dayCity[index-1]] : hotel
+    const hasBreakfast = morningHotel.tags.includes('завтрак')
 
     if (isFirst) {
       events.push(
         event(
           '12:10',
-          `Прибытие в ${city.name}`,
+          `Прибытие · ${city.name}`,
           isTransfer
             ? `Переезд из предыдущего города и трансфер до отеля «${hotel.name}».`
-            : `Прилёт, паспортный контроль и трансфер до отеля «${hotel.name}».`,
+            : `Дорога до отеля «${hotel.name}».`,
           'arrival',
           { duration: '1,5 ч', location: city.name }
         ),
@@ -415,7 +434,7 @@ const buildDays = (request, country, cities, hotels, themes = {}) => {
           '08:30',
           'Завтрак и выезд',
           hasBreakfast
-            ? `Плотный завтрак в «${hotel.name}», сборы и выезд из отеля.`
+            ? `Плотный завтрак в «${morningHotel.name}», сборы и выезд из отеля.`
             : `Кофе и выпечка по дороге, сборы и выезд из отеля.`,
           'food',
           { duration: '1 ч', cost: hasBreakfast ? 0 : 900, location: hotel.area }
@@ -428,7 +447,7 @@ const buildDays = (request, country, cities, hotels, themes = {}) => {
           { duration, cost: mode === 'самолёт' ? 3500 : 1200, location: `${previousCity.name} — ${city.name}` }
         ),
         event(
-          '13:30',
+          '14:30',
           `Отель «${hotel.name}»`,
           `Заселение, душ и короткая прогулка по окрестностям.`,
           'hotel',
@@ -450,13 +469,14 @@ const buildDays = (request, country, cities, hotels, themes = {}) => {
     }
 
     const activitySlots = isFirst
-      ? [{ time: '16:30' }, { time: '19:30' }]
+      ? [{ time: '16:00' }, { time: '18:30' }]
       : isLast
-        ? [{ time: '10:30' }, { time: '13:30' }]
+        ? [{ time: '10:30' }]
         : isTransfer
           ? [{ time: '15:30' }, { time: '18:30' }]
           : [{ time: '10:30' }, { time: '14:30' }, { time: '18:00' }]
 
+    if (request.pace === 'calm' && activitySlots.length > 1) activitySlots.pop()
     activitySlots.forEach((slot, slotIndex) => {
       const wanted =
         slotIndex === 0
@@ -466,15 +486,20 @@ const buildDays = (request, country, cities, hotels, themes = {}) => {
             : slotIndex === 1
               ? ['view', 'walk', 'culture']
               : ['view', 'walk', 'relax']
-      const highlight = pickHighlight(city, usedSet, wanted)
+      const highlight = pickHighlight(city, usedSet, [...preferenceTypes(request), ...wanted])
+      const nextTime = activitySlots[slotIndex + 1]?.time || (isLast ? '12:30' : '20:30')
+      const minutes = time => Number(time.slice(0,2))*60 + Number(time.slice(3))
+      const freeMinutes = minutes(!isFirst && !isTransfer && slotIndex === 0 ? '13:00' : nextTime) - minutes(slot.time)
+      const hours = parseFloat((highlight.duration || '').replace(',', '.'))
+      const duration = hours * 60 > freeMinutes ? 'до ' + String(Math.floor(freeMinutes / 30) / 2).replace('.', ',') + ' ч' : highlight.duration
       events.push(
         event(slot.time, highlight.title, highlight.description, highlight.type, {
-          duration: highlight.duration,
+          duration,
           cost: highlight.cost,
           location: highlight.area,
         })
       )
-      if (slotIndex === 0) {
+      if (slotIndex === 0 && !isFirst) {
         events.push(
           event(
             '13:00',
@@ -598,11 +623,11 @@ const buildChecklist = (request, country, start) => {
   if (request.interests.includes('Активный отдых')) packing.push('Трекинговые ботинки и сухой мешок')
 
   const documents = [
-    'Загранпаспорт (действует ещё минимум 6 месяцев)',
-    country.visa,
+    'Проверить документы и сроки их действия',
+    'Проверить правила въезда и транзита для своего гражданства',
     'Медицинская страховка на все дни поездки',
     'Билеты, брони отелей и ваучеры — офлайн-копии',
-    'Банковская карта, работающая за рубежом, и немного наличных',
+    'Способы оплаты и немного наличных',
   ]
 
   return { documents, packing: [...new Set(packing)] }
@@ -635,12 +660,22 @@ const generatePlan = (rawRequest, overrides = {}) => {
     const seen = new Set()
     cityPlan = overrides.cityPlan
       .map((item) => {
-        const city = country.cities.find((entry) => entry.id === item.id)
+        let city = country.cities.find(entry => entry.id === item.id || entry.name === item.name)
+        const hotels = overrides.allHotels?.[item.id]
+        if (Array.isArray(hotels) && hotels.length && item.name) {
+          const sights = item.sights?.map(h => ({...h, duration:'1,5 ч', area:item.name, cost:0}))
+          const highlights = sights?.length ? sights : city?.highlights || [
+            {title:'Знакомство с городом',description:item.why || 'Прогулка по центру.',area:item.name,type:'walk',duration:'1 ч',cost:0}
+          ]
+          city = { ...city, id:item.id, name:item.name, scene:city?.scene || country.scene, hotels, highlights,
+            tagline:item.why || city?.tagline || item.name,
+            description:city?.description || item.why || item.name }
+        }
         if (!city || seen.has(city.id)) return null
         seen.add(city.id)
         return { city, nights: Math.max(1, Math.round(Number(item.nights) || 1)), why: item.why }
       })
-      .filter(Boolean)
+      .filter(Boolean).slice(0, request.nights)
     const nightsSum = cityPlan.reduce((sum, item) => sum + item.nights, 0)
     let remainingNights = request.nights - nightsSum
     let guard = 200
@@ -664,6 +699,11 @@ const generatePlan = (rawRequest, overrides = {}) => {
     cityPlan = selected.map((city, index) => ({ city, nights: allocations[index] }))
   }
 
+  if (/без музе|не хочу музе/iu.test(request.notes)) {
+    for (const stop of cityPlan) {
+      stop.city = {...stop.city, highlights:stop.city.highlights.filter(h => !/музе/iu.test(h.title))}
+    }
+  }
   const { cities, hotels } = buildCities(request, country, cityPlan, overrides.hotels || {})
   const budget = buildBudget(request, hotels)
   const days = buildDays(request, country, cities, hotels, overrides.dayThemes || {})
@@ -674,14 +714,9 @@ const generatePlan = (rawRequest, overrides = {}) => {
   const subtitle = overrides.subtitle || country.tagline
   const summary = buildSummary(request, country, cities)
 
-  const transferList = cities.slice(1).map((city, index) => ({
-    from: cities[index].name,
-    to: city.name,
-    mode: country.transferModes[(index + city.name.length) % country.transferModes.length],
-  }))
-
+  const transferList = days.map(day => day.transfer).filter(Boolean)
   return {
-    id: `trip_${crypto.randomUUID().slice(0, 8)}`,
+    id: `trip_${globalThis.crypto.randomUUID()}`,
     createdAt: new Date().toISOString(),
     request,
     title,
@@ -700,7 +735,7 @@ const generatePlan = (rawRequest, overrides = {}) => {
       palette: country.palette,
       currency: country.currency,
       language: country.language,
-      visa: country.visa,
+      visa: 'Проверьте условия въезда на сайте консульства',
       climate: country.climate,
     },
     dates: {

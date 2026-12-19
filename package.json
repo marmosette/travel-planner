@@ -16,9 +16,13 @@
     "sync:countries": "node scripts/sync-countries.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "test": "node tests/generator.test.mjs",
+    "test": "node --test",
     "brojs:build": "brojs compile",
-    "brojs:serve": "brojs prom-server --port 8099"
+    "brojs:serve": "brojs prom-server --port 8099",
+    "build:portable": "npm run build && node scripts/bundle.mjs",
+    "build:hosted": "npm run build && node scripts/bundle.mjs --hosted",
+    "start:portable": "node start.mjs",
+    "check:ai": "node scripts/check-gigachat.mjs"
   },
   "dependencies": {
     "@chakra-ui/react": "^2.10.10",

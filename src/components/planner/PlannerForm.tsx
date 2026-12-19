@@ -10,6 +10,7 @@ import { formatDateRange, formatMoney, getDuration } from '../../utils/format'
 import { validateDraft } from '../../utils/validation'
 import { Icon } from '../ui/Icon'
 import { BudgetField, ErrorText, FieldLabel, InterestChips, PaceSelector, TravelersField } from './fields'
+import { PlannerChat } from './PlannerChat'
 import { CountrySelect } from './CountrySelect'
 import { DateRangePicker } from './DateRangePicker'
 
@@ -24,6 +25,7 @@ export const PlannerForm = ({ countries, loading }: PlannerFormProps) => {
   const toast = useToast()
   const draft = useAppSelector((state) => state.planner.draft)
   const status = useAppSelector((state) => state.generation.status)
+  const [chatOpen, setChatOpen] = useState(false)
   const [submitted, setSubmitted] = useState(false)
 
   const errors = submitted ? validateDraft(draft) : {}
@@ -77,6 +79,14 @@ export const PlannerForm = ({ countries, loading }: PlannerFormProps) => {
       scrollMarginTop="96px"
     >
       <Box
+        as="button"
+        type="button"
+        title="Открыть чат с Атласом"
+        aria-label="GigaChat — открыть чат с Атласом"
+        aria-haspopup="dialog"
+        aria-expanded={chatOpen}
+        onClick={() => setChatOpen(true)}
+        _hover={{ textDecoration: 'underline' }}
         position="absolute"
         top={{ base: 5, md: 8 }}
         right={{ base: 5, md: 8 }}
@@ -96,6 +106,7 @@ export const PlannerForm = ({ countries, loading }: PlannerFormProps) => {
         <Icon name="sparkles" size={12} />
         GigaChat
       </Box>
+      <PlannerChat isOpen={chatOpen} onClose={() => setChatOpen(false)} countries={countries} />
 
       <Flex justify="space-between" align="flex-start" gap={4} mb={{ base: 6, md: 7 }} pr={{ base: 0, sm: 20 }}>
         <Box>
