@@ -1,11 +1,11 @@
 import {
-  Box, Button, Flex, Modal, ModalBody, ModalCloseButton, ModalContent, ModalFooter,
+  Box, Button, Flex, Input, Modal, ModalBody, ModalCloseButton, ModalContent, ModalFooter,
   ModalHeader, ModalOverlay, Spinner, Text, Textarea,
 } from '@chakra-ui/react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-import { api } from '../../services/api'
+import { api, ApiError, type AssistantStatus } from '../../services/api'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { plannerActions } from '../../store/plannerSlice'
 import { tripsActions } from '../../store/tripsSlice'
@@ -41,7 +41,17 @@ export function PlannerChat({ isOpen, onClose, countries }: Props) {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
-  const [mode, setMode] = useState('Проверяю подключение…')
+  const [access, setAccess] = useState<AssistantStatus | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [showCode, setShowCode] = useState(false)
+  const [code, setCode] = useState('')
+  const [loginError, setLoginError] = useState('')
+  const [loginPending, setLoginPending] = useState(false)
+  const mode = checking ? 'Проверяю подключение…'
+    : !access ? 'Нет связи с сервером'
+    : access.configured ? 'GigaChat · ключ настроен'
+    : access.accessRequired ? 'Ответы по каталогу'
+    : 'Ответы по каталогу · GigaChat не подключён'
   const input = useRef<HTMLTextAreaElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const sending = useRef(false)
@@ -49,11 +59,33 @@ export function PlannerChat({ isOpen, onClose, countries }: Props) {
   useEffect(() => {
     if (!isOpen) return
     let active = true
+    setChecking(true)
+    setShowCode(false)
+    setCode('')
+    setLoginError('')
     api.status().then(result => {
-      if (active) setMode(result.configured ? 'GigaChat · ключ настроен' : 'Ответы по каталогу · GigaChat не подключён')
-    }).catch(() => { if (active) setMode('Нет связи с сервером') })
+      if (active) setAccess(result)
+    }).catch(() => { if (active) setAccess(null) })
+      .finally(() => { if (active) setChecking(false) })
     return () => { active = false }
   }, [isOpen])
+
+  async function unlock() {
+    if (loginPending || !code) return
+    setLoginPending(true)
+    setLoginError('')
+    try {
+      await api.unlock(code)
+      setAccess({configured:true, session:true})
+      setShowCode(false)
+      input.current?.focus()
+    } catch (e) {
+      setLoginError(e instanceof Error ? e.message : 'Не удалось войти.')
+    } finally {
+      setCode('')
+      setLoginPending(false)
+    }
+  }
 
   useEffect(() => {
     if (!isOpen) return
@@ -104,6 +136,10 @@ export function PlannerChat({ isOpen, onClose, countries }: Props) {
       if (trip) dispatch(tripsActions.upsertTrip(trip))
       remember([...next, { role: 'assistant', content: reply, tripId: trip?.id, ...meta }])
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        setAccess({configured:false, accessRequired:true})
+        setShowCode(true)
+      }
       setMessages(messages)
       setText(value)
       setError(e instanceof Error ? e.message : 'Повторите запрос.')
@@ -123,7 +159,32 @@ export function PlannerChat({ isOpen, onClose, countries }: Props) {
             <Box color="terracotta"><Icon name="sparkles" size={20} /></Box>
             <Text as="span" fontFamily="heading" fontSize="xl" fontWeight={400}>Чат с Атласом</Text>
           </Flex>
-          <Text fontSize="sm" fontWeight={500} color="inkSoft" mt={1}>{mode}</Text>
+          <Flex align="center" gap={2} mt={1} wrap="wrap">
+            <Text fontSize="sm" fontWeight={500} color="inkSoft">{mode}</Text>
+            {!checking && access?.accessRequired && (
+              <Button size="xs" variant="link" color="terracottaDark" type="button" isDisabled={pending || loginPending}
+                onClick={() => { setShowCode(!showCode); setLoginError(''); setCode('') }}>
+                {showCode ? 'Отмена' : 'Включить ИИ'}
+              </Button>
+            )}
+            {!checking && access?.session && (
+              <Button size="xs" variant="link" color="terracottaDark" type="button" isDisabled={pending}
+                onClick={() => { api.lock(); setAccess({configured:false, accessRequired:true}) }}>Выйти</Button>
+            )}
+          </Flex>
+          {showCode && (
+            <Box mt={2}>
+              <Text fontSize="xs" fontWeight={500} mb={1}>Введи код демонстрации. Ключ Сбера здесь вводить нельзя.</Text>
+              <Flex gap={2}>
+                <Input type="password" size="sm" aria-label="Код демонстрации" autoComplete="off" maxLength={64}
+                  value={code} isDisabled={loginPending} onChange={e => setCode(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void unlock() } }} />
+                <Button type="button" size="sm" variant="accent" isLoading={loginPending} isDisabled={!code || pending}
+                  onClick={() => void unlock()}>Войти</Button>
+              </Flex>
+              {loginError && <Text role="alert" fontSize="sm" color="terracottaDark">{loginError}</Text>}
+            </Box>
+          )}
         </ModalHeader>
         <ModalCloseButton type="button" aria-label="Закрыть чат" top={4} right={3} />
         <ModalBody px={{ base: 4, sm: 6 }} py={4} ref={log} minH={0} role="log" aria-live="polite">
