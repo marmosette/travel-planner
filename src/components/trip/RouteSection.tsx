@@ -75,7 +75,7 @@ export const RouteSection = ({ trip }: { trip: Trip }) => (
                   <Text fontSize="10px" opacity={0.8} mt={0.5}>{city.tagline}</Text>
                 </Box>
               </Box>
-              <Box p={4.5}>
+              <Box p={5} pb={7}>
                 <Text fontSize="12px" color="inkSoft" lineHeight="1.65">
                   {city.why && city.why !== city.tagline ? city.why : city.description}
                 </Text>

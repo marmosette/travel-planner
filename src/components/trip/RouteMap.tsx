@@ -34,6 +34,7 @@ export const RouteMap = ({ cities, palette }: RouteMapProps) => {
   return (
     <Box w="100%" overflow="hidden">
       <svg viewBox={`0 0 ${width} ${height}`} width="100%" height="100%" role="img" aria-label="Карта маршрута">
+
         <defs>
           <linearGradient id="route-gradient" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor={palette[1]} />

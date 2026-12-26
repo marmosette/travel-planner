@@ -43,7 +43,7 @@ const TripCard = ({ trip, onDelete }: { trip: Trip; onDelete: (trip: Trip) => vo
         </Box>
       </Box>
 
-      <Box p={4.5}>
+      <Box p={5} pb={7}>
         <Flex justify="space-between" align="center" gap={3}>
           <Flex gap={2} wrap="wrap">
             <Box bg="paper" border="1px solid" borderColor="line" borderRadius="999px" px={2} py={0.8} fontSize="9px" fontWeight={700}>
