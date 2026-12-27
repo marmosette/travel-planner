@@ -1,8 +1,20 @@
-type Brojs = { features?: Record<string, Record<string, { value?: string | boolean } | undefined> | undefined> }
+type Flags = Record<string, unknown>
+type Brojs = Window & {
+  __BROJS_CONFIG__?: { features?: Record<string, Flags | undefined> }
+  System?: { get?: (id: string) => { getFeatures?: (pkg: string) => Flags | undefined } | undefined }
+}
 
-// Без настроек (Vite, Render) функция считается включённой.
-export const isEnabled = (name: 'trip.gigachat.enabled' | 'auth.registration.enabled') => {
-  if (typeof window === 'undefined') return true
-  const brojs = (window as Window & { __BROJS_CONFIG__?: Brojs }).__BROJS_CONFIG__
-  return String(brojs?.features?.travelplanner?.[name]?.value) !== 'false'
+const readFlags = (): Flags | undefined => {
+  if (typeof window === 'undefined') return undefined
+  const host = window as Brojs
+  // prom-server кладёт настройки в window, а загрузчик стенда (fire.app) только в виртуальный модуль SystemJS.
+  return host.__BROJS_CONFIG__?.features?.travelplanner
+    ?? host.System?.get?.('https://brojs.ru/virtual-module.js')?.getFeatures?.('travelplanner')
+}
+
+// Если тогл не задан, функция включена.
+export const isEnabled = (name: 'gigachat' | 'auth') => {
+  const flag = readFlags()?.[name]
+  const value = typeof flag === 'object' && flag !== null ? (flag as { value?: unknown }).value : flag
+  return String(value).trim().toLowerCase() !== 'false'
 }

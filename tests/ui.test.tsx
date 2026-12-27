@@ -54,7 +54,7 @@ test('register, open profile, log out and log in', async () => {
 })
 
 test('closed registration redirects to login', async () => {
-  ;(window as any).__BROJS_CONFIG__ = { features: { travelplanner: { 'auth.registration.enabled': { value: 'false' } } } }
+  ;(window as any).__BROJS_CONFIG__ = { features: { travelplanner: { 'auth': { value: 'false' } } } }
   open('/register')
   expect(await screen.findByRole('heading', { name: 'Вход' })).toBeTruthy()
   expect(screen.queryByText('Зарегистрироваться')).toBeNull()

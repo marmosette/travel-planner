@@ -79,7 +79,7 @@ export const PlannerForm = ({ countries, loading }: PlannerFormProps) => {
       position="relative"
       scrollMarginTop="96px"
     >
-      {isEnabled('trip.gigachat.enabled') && (
+      {isEnabled('gigachat') && (
         <>
           <Box
             as="button"

@@ -61,12 +61,12 @@ test('storage survives corrupt and unavailable localStorage', () => {
 })
 
 test('feature toggle is off only for the string false', () => {
-  const set = value => { window.__BROJS_CONFIG__ = { features: { travelplanner: { 'trip.gigachat.enabled': { value } } } } }
-  expect(isEnabled('trip.gigachat.enabled')).toBe(true)
+  const set = value => { window.__BROJS_CONFIG__ = { features: { travelplanner: { 'gigachat': { value } } } } }
+  expect(isEnabled('gigachat')).toBe(true)
   set('false')
-  expect(isEnabled('trip.gigachat.enabled')).toBe(false)
+  expect(isEnabled('gigachat')).toBe(false)
   set('true')
-  expect(isEnabled('trip.gigachat.enabled')).toBe(true)
+  expect(isEnabled('gigachat')).toBe(true)
 })
 
 test('API address depends on the host', () => {
@@ -141,4 +141,17 @@ test('API client turns failures into readable errors', async () => {
   expect(localStorage.getItem('atlas.auth')).toBeNull()
   fetch.mockRejectedValueOnce(Error('offline'))
   await expect(api.logout()).resolves.toBeUndefined()
+})
+
+test('feature toggle is read from the fire.app virtual module', () => {
+  const set = flag => {
+    window.System = { get: () => ({ getFeatures: () => ({ 'auth': flag }) }) }
+  }
+  for (const off of [{ value: 'false' }, 'false', false]) {
+    set(off)
+    expect(isEnabled('auth')).toBe(false)
+  }
+  set({ value: 'true' })
+  expect(isEnabled('auth')).toBe(true)
+  delete window.System
 })

@@ -23,7 +23,7 @@ export const AuthPage = ({ mode }: { mode: 'login' | 'register' }) => {
   const [busy, setBusy] = useState(false)
   const signup = mode === 'register'
 
-  const registrationOpen = isEnabled('auth.registration.enabled')
+  const registrationOpen = isEnabled('auth')
   if (user) return <Navigate to="/account" replace />
   if (signup && !registrationOpen) return <Navigate to="/login" replace />
 
