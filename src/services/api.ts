@@ -108,7 +108,7 @@ export const api = {
     body: JSON.stringify({messages: messages.slice(-16).map(({role,content}) => ({role,content:content.slice(0,4000)}))}),
   }, render ? 165000 : 95000),
   photo: (country: string, city?: string) => request<{ photo: Photo | null }>(
-    '/photos/' + encodeURIComponent(country) + (city ? '/' + encodeURIComponent(city) : ''), undefined, 15_000),
+    '/photos/' + encodeURIComponent(country) + (city ? '/' + encodeURIComponent(city) : ''), undefined, render ? 85_000 : 15_000),
   getCountries: () => request<CountriesResponse>('/countries', undefined, 15_000),
   generateTrip: (body: TripRequest) =>
     request<GenerateResponse>(
