@@ -2,7 +2,7 @@ import { Box, Flex, SimpleGrid, Text } from '@chakra-ui/react'
 import { motion } from 'framer-motion'
 
 import type { Trip } from '../../types'
-import { DestinationArt } from '../art/DestinationArt'
+import { DestinationPhoto } from '../art/DestinationPhoto'
 import { Icon } from '../ui/Icon'
 import { RouteMap } from './RouteMap'
 import { SectionHeading, SectionShell } from './SectionHeading'
@@ -60,8 +60,8 @@ export const RouteSection = ({ trip }: { trip: Trip }) => (
               transition="box-shadow .3s ease"
             >
               <Box position="relative" aspectRatio="16 / 9" overflow="hidden">
-                <DestinationArt scene={city.scene} palette={trip.country.palette} />
-                <Box position="absolute" inset={0} bg="linear-gradient(180deg, rgba(22,48,43,0) 45%, rgba(22,48,43,0.55) 100%)" />
+                <DestinationPhoto country={trip.country.id} city={city.id} scene={city.scene} palette={trip.country.palette} />
+                <Box position="absolute" inset={0} pointerEvents="none" bg="linear-gradient(180deg, rgba(22,48,43,0) 45%, rgba(22,48,43,0.55) 100%)" />
                 <Flex position="absolute" top={3} left={3} right={3} justify="space-between">
                   <Box bg="rgba(252,249,242,0.9)" backdropFilter="blur(8px)" borderRadius="999px" px={2.5} py={1} fontSize="9px" fontWeight={800} letterSpacing="0.1em">
                     {city.nightsLabel}

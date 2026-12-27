@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 
 import type { Trip } from '../../types'
 import { formatMoney } from '../../utils/format'
-import { DestinationArt } from '../art/DestinationArt'
+import { DestinationPhoto } from '../art/DestinationPhoto'
 import { Icon } from '../ui/Icon'
 import { SectionHeading, SectionShell } from './SectionHeading'
 
@@ -48,8 +48,8 @@ export const HotelsSection = ({ trip }: { trip: Trip }) => {
                 transition="box-shadow .3s ease"
               >
                 <Box position="relative" minH={{ base: '180px', md: '210px' }} overflow="hidden">
-                  <DestinationArt scene={city?.scene || trip.country.scene} palette={trip.country.palette} />
-                  <Box position="absolute" inset={0} bg="linear-gradient(180deg, rgba(22,48,43,0.05) 40%, rgba(22,48,43,0.55) 100%)" />
+                  <DestinationPhoto country={trip.country.id} city={city?.id} scene={city?.scene || trip.country.scene} palette={trip.country.palette} />
+                  <Box position="absolute" inset={0} pointerEvents="none" bg="linear-gradient(180deg, rgba(22,48,43,0.05) 40%, rgba(22,48,43,0.55) 100%)" />
                   <Box position="absolute" top={3} left={3} bg="rgba(252,249,242,0.92)" backdropFilter="blur(8px)" borderRadius="999px" px={2.5} py={1} fontSize="9px" fontWeight={800} letterSpacing="0.1em">
                     {hotel.tier}★ · {hotel.cityName}
                   </Box>

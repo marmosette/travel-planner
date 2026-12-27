@@ -23,6 +23,13 @@ export interface User {
   email: string
 }
 
+export interface Photo {
+  url: string
+  author: string
+  authorUrl: string
+  sourceUrl: string
+}
+
 export interface AssistantStatus {
   configured: boolean
   accessRequired?: boolean
@@ -100,6 +107,8 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({messages: messages.slice(-16).map(({role,content}) => ({role,content:content.slice(0,4000)}))}),
   }, render ? 165000 : 95000),
+  photo: (country: string, city?: string) => request<{ photo: Photo | null }>(
+    '/photos/' + encodeURIComponent(country) + (city ? '/' + encodeURIComponent(city) : ''), undefined, 15_000),
   getCountries: () => request<CountriesResponse>('/countries', undefined, 15_000),
   generateTrip: (body: TripRequest) =>
     request<GenerateResponse>(

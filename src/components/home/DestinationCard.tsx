@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 
 import type { CountryCard } from '../../types'
 import { formatMoney } from '../../utils/format'
-import { DestinationArt } from '../art/DestinationArt'
+import { DestinationPhoto } from '../art/DestinationPhoto'
 import { CountryMark } from '../planner/CountrySelect'
 import { Icon } from '../ui/Icon'
 
@@ -44,11 +44,12 @@ export const DestinationCard = ({ country, onClick, index = 0 }: DestinationCard
           inset={0}
           transition="transform .8s cubic-bezier(.22,1,.36,1)"
         >
-          <DestinationArt scene={country.scene} palette={country.palette} />
+          <DestinationPhoto country={country.id} scene={country.scene} palette={country.palette} />
         </Box>
         <Box
           position="absolute"
           inset={0}
+          pointerEvents="none"
           bg="linear-gradient(180deg, rgba(22,48,43,0.04) 30%, rgba(22,48,43,0.62) 100%)"
         />
         <Box position="absolute" top={3.5} left={3.5} maxW="calc(100% - 64px)">

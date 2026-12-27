@@ -185,3 +185,32 @@ test('guest trips move to the account on request and leave the browser on logout
   fireEvent.click(await screen.findByText('Выйти'))
   await waitFor(() => expect(JSON.parse(localStorage.getItem('atlas.trips.v1'))).toEqual([]))
 })
+
+test('photo covers the illustration, credits the author, and the photos toggle turns it off', async () => {
+  const photo = { url: 'https://images.unsplash.com/a', author: 'Anna', authorUrl: 'https://unsplash.com/@anna', sourceUrl: 'https://unsplash.com/' }
+  for (const enabled of [true, false]) {
+    jest.resetModules()
+    ;({ cleanup, fireEvent, render, screen, waitFor } = require('@testing-library/react'))
+    localStorage.clear()
+    ;(window as any).__BROJS_CONFIG__ = { features: { travelplanner: { photos: { value: String(enabled) } } } }
+    const { api } = require('../src/services/api')
+    const load = jest.spyOn(api, 'photo').mockResolvedValue({ photo })
+    const openWindow = jest.spyOn(window, 'open').mockReturnValue(null)
+    const { DestinationPhoto } = require('../src/components/art/DestinationPhoto')
+    render(<DestinationPhoto country="georgia" />)
+    if (enabled) {
+      await waitFor(() => expect(document.querySelector('img')).toBeTruthy())
+      fireEvent.load(document.querySelector('img'))
+      fireEvent.click(screen.getByText('Anna'))
+      fireEvent.keyDown(screen.getByText('Unsplash'), { key: 'Enter' })
+      expect(openWindow).toHaveBeenCalledTimes(2)
+      fireEvent.error(document.querySelector('img'))
+      expect(document.querySelector('img')).toBeNull()
+    } else {
+      expect(load).not.toHaveBeenCalled()
+    }
+    expect(document.querySelector('svg')).toBeTruthy()
+    openWindow.mockRestore()
+    cleanup()
+  }
+})

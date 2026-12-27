@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import type { Trip } from '../../types'
 import { useAppDispatch, useAppSelector } from '../../store/hooks'
 import { generateTrip } from '../../store/generationSlice'
-import { DestinationArt } from '../art/DestinationArt'
+import { DestinationPhoto } from '../art/DestinationPhoto'
 import { CountryMark } from '../planner/CountrySelect'
 import { Icon } from '../ui/Icon'
 
@@ -149,8 +149,8 @@ export const TripHero = ({ trip }: { trip: Trip }) => {
             transform={{ base: 'none', lg: 'rotate(1.5deg)' }}
           >
             <Box aspectRatio="4 / 3.25" position="relative">
-              <DestinationArt scene={trip.country.scene} palette={trip.country.palette} variant="hero" />
-              <Box position="absolute" inset={0} bg="linear-gradient(180deg, rgba(22,48,43,0.06) 30%, rgba(22,48,43,0.76) 100%)" />
+              <DestinationPhoto country={trip.country.id} scene={trip.country.scene} palette={trip.country.palette} variant="hero" />
+              <Box position="absolute" inset={0} pointerEvents="none" bg="linear-gradient(180deg, rgba(22,48,43,0.06) 30%, rgba(22,48,43,0.76) 100%)" />
               <Flex position="absolute" top={4} left={4} right={4} justify="space-between" align="center">
                 <Flex
                   align="center"

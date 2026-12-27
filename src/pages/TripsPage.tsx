@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 
 import { DestinationArt } from '../components/art/DestinationArt'
+import { DestinationPhoto } from '../components/art/DestinationPhoto'
 import { Icon } from '../components/ui/Icon'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { tripsActions } from '../store/tripsSlice'
@@ -25,8 +26,8 @@ const TripCard = ({ trip, onDelete }: { trip: Trip; onDelete: (trip: Trip) => vo
   >
     <Link to={`/trip/${trip.id}`} style={{ display: 'block' }}>
       <Box position="relative" aspectRatio="16 / 9" overflow="hidden">
-        <DestinationArt scene={trip.country.scene} palette={trip.country.palette} />
-        <Box position="absolute" inset={0} bg="linear-gradient(180deg, rgba(22,48,43,0.02) 40%, rgba(22,48,43,0.62) 100%)" />
+        <DestinationPhoto country={trip.country.id} scene={trip.country.scene} palette={trip.country.palette} />
+        <Box position="absolute" inset={0} pointerEvents="none" bg="linear-gradient(180deg, rgba(22,48,43,0.02) 40%, rgba(22,48,43,0.62) 100%)" />
         <Flex position="absolute" top={3} left={3} right={3} justify="space-between" align="center">
           <Box bg="rgba(252,249,242,0.9)" backdropFilter="blur(8px)" borderRadius="999px" px={2.5} py={1} fontSize="9px" fontWeight={800} letterSpacing="0.1em">
             {trip.country.region}
@@ -157,7 +158,7 @@ export const TripsPage = () => {
           </Box>
           <Box position="relative" minH={{ base: '240px', lg: '100%' }}>
             <DestinationArt scene="mountains" palette={['#E9B44C', '#C96F4A', '#315A4B']} />
-            <Box position="absolute" inset={0} bg="linear-gradient(90deg, #FCF9F2 0%, rgba(252,249,242,0) 40%)" />
+            <Box position="absolute" inset={0} pointerEvents="none" bg="linear-gradient(90deg, #FCF9F2 0%, rgba(252,249,242,0) 40%)" />
             <Box position="absolute" right={6} bottom={6} bg="rgba(252,249,242,0.9)" backdropFilter="blur(8px)" borderRadius="14px" px={4} py={3}>
               <Flex align="center" gap={2}>
                 <Icon name="sparkles" size={15} style={{ color: '#C96F4A' }} />

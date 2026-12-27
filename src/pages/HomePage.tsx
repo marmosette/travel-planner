@@ -2,7 +2,7 @@ import { Box, Button, Flex, SimpleGrid, Text } from '@chakra-ui/react'
 import { motion } from 'framer-motion'
 import { useEffect, useMemo, useState } from 'react'
 
-import { DestinationArt } from '../components/art/DestinationArt'
+import { DestinationPhoto } from '../components/art/DestinationPhoto'
 import { DestinationCard } from '../components/home/DestinationCard'
 import { PlannerForm } from '../components/planner/PlannerForm'
 import { CountryMark } from '../components/planner/CountrySelect'
@@ -213,8 +213,8 @@ export const HomePage = () => {
                     bg="sand"
                   >
                     <Box aspectRatio="4 / 4.55" position="relative">
-                      <DestinationArt scene={artScene} palette={artPalette} variant="hero" />
-                      <Box position="absolute" inset={0} bg="linear-gradient(180deg, rgba(22,48,43,0) 38%, rgba(22,48,43,0.72) 100%)" />
+                      <DestinationPhoto country={artCountry?.id} scene={artScene} palette={artPalette} variant="hero" />
+                      <Box position="absolute" inset={0} pointerEvents="none" bg="linear-gradient(180deg, rgba(22,48,43,0) 38%, rgba(22,48,43,0.72) 100%)" />
                       <Flex position="absolute" top={4} left={4} right={4} justify="space-between" align="center">
                         <Flex
                           align="center"

@@ -13,7 +13,7 @@ const readFlags = (): Flags | undefined => {
 }
 
 // Если тогл не задан, функция включена.
-export const isEnabled = (name: 'gigachat' | 'auth') => {
+export const isEnabled = (name: 'gigachat' | 'auth' | 'photos') => {
   const flag = readFlags()?.[name]
   const value = typeof flag === 'object' && flag !== null ? (flag as { value?: unknown }).value : flag
   return String(value).trim().toLowerCase() !== 'false'

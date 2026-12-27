@@ -30,6 +30,6 @@ module.exports = {
         ],
     },
     navigations: { 'travelplanner.main': '/travelplanner' },
-    features: { travelplanner: { 'gigachat': { value: 'true' }, 'auth': { value: 'true' } } },
+    features: { travelplanner: { 'gigachat': { value: 'true' }, 'auth': { value: 'true' }, 'photos': { value: 'true' } } },
     config: { 'travelplanner.api': '/api' },
 }

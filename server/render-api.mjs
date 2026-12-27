@@ -2,6 +2,7 @@ import express from 'express'
 import { createService } from '../stubs/api/service.js'
 import { createClient } from '../stubs/api/gigachat.js'
 import { createAuth } from '../stubs/api/auth.js'
+import { createPhotos } from '../stubs/api/photos.js'
 
 const defaultOrigin = 'https://ift-1.brojs.ru'
 const reject = (res, status, error) => res.status(status).json({ error })
@@ -60,6 +61,13 @@ export function createRenderApi(env, client = createClient(env)) {
     res.json({ ok: true, service: 'travelplanner', apiVersion: 2, aiConfigured: client.configured })
   })
   app.use(express.json({limit: '128kb'}))
+  const photos = createPhotos({ key: env.UNSPLASH_ACCESS_KEY })
+  app.get('/api/photos/:country/:city?', async (req, res, next) => {
+    try {
+      const {status, data} = await photos(req.params.country, req.params.city)
+      res.status(status).json(data)
+    } catch (error) { next(error) }
+  })
   // Маршруты учётных записей.
   app.use('/api/auth', (req, res, next) => {
     const answer = async () => {
