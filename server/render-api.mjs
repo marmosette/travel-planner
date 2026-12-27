@@ -2,6 +2,7 @@ import express from 'express'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createService } from '../stubs/api/service.js'
 import { createClient } from '../stubs/api/gigachat.js'
+import { createAuth } from '../stubs/api/auth.js'
 
 const defaultOrigin = 'https://ift-1.brojs.ru'
 const reject = (res, status, error) => res.status(status).json({ error })
@@ -35,6 +36,8 @@ export function createRenderApi(env, client = createClient(env)) {
   const catalogue = createService({ AI_ENABLED: 'false' })
   const assistant = createService(env, client)
   const aiLimit = limitPerMinute(12)
+  const auth = createAuth({ file: env.ATLAS_USERS_FILE })
+  const authLimit = limitPerMinute(20)
   app.use((req, res, next) => {
     const origin = req.get('Origin')
     res.vary('Origin')
@@ -63,6 +66,17 @@ export function createRenderApi(env, client = createClient(env)) {
     if (sessions.size >= 32) sessions.delete(sessions.keys().next().value)
     sessions.set(token, Date.now() + 4 * 60 * 60 * 1000)
     res.json({token})
+  })
+  // Учётные записи не связаны с кодом демонстрации GigaChat, поэтому маршруты стоят раньше его проверки.
+  app.use('/api/auth', (req, res, next) => {
+    const answer = async () => {
+      try {
+        if (req.method === 'POST' && !req.is('application/json')) return reject(res, 415, 'Ожидается JSON.')
+        const {status, data} = await auth(req.method, '/auth' + req.path, req.body, req.get('Authorization'))
+        res.status(status).json(data)
+      } catch (error) { next(error) }
+    }
+    return req.method === 'POST' && req.path !== '/logout' ? authLimit(req, res, answer) : answer()
   })
   app.use('/api', (req, res, next) => {
     const header = req.get('Authorization')

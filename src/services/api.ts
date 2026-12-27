@@ -7,6 +7,23 @@ const render = /^https:\/\/[a-z0-9-]+\.onrender\.com\/api$/.test(API_BASE)
 // Keep only a short-lived access token, in memory. Refreshing the tab logs out.
 let session = ''
 
+const TOKEN_KEY = 'atlas.auth'
+const readToken = () => {
+  try { return localStorage.getItem(TOKEN_KEY) || '' } catch { return '' }
+}
+const writeToken = (token: string) => {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token)
+    else localStorage.removeItem(TOKEN_KEY)
+  } catch { /* Хранилище недоступно. */ }
+}
+
+export interface User {
+  id: string
+  name: string
+  email: string
+}
+
 export interface AssistantStatus {
   configured: boolean
   accessRequired?: boolean
@@ -26,7 +43,9 @@ export class ApiError extends Error {
 const request = async <T>(path: string, init?: RequestInit, timeoutMs = 90_000): Promise<T> => {
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  const account = path.startsWith('/auth/')
   const current = session
+  const bearer = account ? readToken() : render && path !== '/assistant/session' ? current : ''
   try {
     const response = await fetch(API_BASE + path, {
       ...init,
@@ -35,10 +54,13 @@ const request = async <T>(path: string, init?: RequestInit, timeoutMs = 90_000):
       headers: {
         Accept: 'application/json',
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-        ...(render && current && path !== '/assistant/session' ? { Authorization: 'Bearer ' + current } : {}),
+        ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}),
       },
     })
-    if (response.status === 401 && session === current) session = ''
+    if (response.status === 401) {
+      if (path === '/auth/me' && readToken() === bearer) writeToken('')
+      else if (!account && session === current) session = ''
+    }
     const payload = await response.json().catch(() => null)
     if (!payload || typeof payload !== 'object') {
       throw new ApiError(render ? 'Сервер запускается. Попробуй ещё раз через минуту.' : 'Сайт не получил ответ от API. Проверь адрес сервера.', 502)
@@ -56,7 +78,22 @@ const request = async <T>(path: string, init?: RequestInit, timeoutMs = 90_000):
   }
 }
 
+const signIn = async (path: string, body: object) => {
+  const result = await request<{ token: string; user: User }>(path, { method: 'POST', body: JSON.stringify(body) })
+  writeToken(result.token)
+  return result.user
+}
+
 export const api = {
+  register: (name: string, email: string, password: string) => signIn('/auth/register', { name, email, password }),
+  login: (email: string, password: string) => signIn('/auth/login', { email, password }),
+  me: async () => (readToken() ? (await request<{ user: User }>('/auth/me')).user : null),
+  logout: async () => {
+    // Локальный выход происходит даже при недоступном сервере.
+    try { await request('/auth/logout', { method: 'POST', body: '{}' }, 10_000) }
+    catch { /* Сессия на сервере истечёт сама. */ }
+    finally { writeToken('') }
+  },
   status: async (): Promise<AssistantStatus> => {
     const load = () => request<AssistantStatus>('/assistant/status', undefined, render ? 85_000 : 10000)
     try { return await load() }

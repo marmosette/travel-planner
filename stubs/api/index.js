@@ -1,6 +1,8 @@
 const express = require('express')
 const { createService } = require('./service')
+const { createAuth } = require('./auth')
 const handle = createService(process.env)
+const auth = createAuth({ file: process.env.ATLAS_USERS_FILE || '.tmp/users.json' })
 const router = express.Router()
 router.use(async (req,res,next) => {
   try {
@@ -8,7 +10,9 @@ router.use(async (req,res,next) => {
       res.status(415).json({ error: 'Ожидается JSON' })
       return
     }
-    const {status,data}=await handle(req.method,req.path,req.body)
+    const {status,data}=req.path.startsWith('/auth/')
+      ? await auth(req.method,req.path,req.body,req.get('Authorization'))
+      : await handle(req.method,req.path,req.body)
     res.set('Cache-Control','no-store').status(status).json(data)
   } catch (err) { next(err) }
 })

@@ -10,9 +10,11 @@ import { ChakraProvider } from '@chakra-ui/react'
 import { Provider } from 'react-redux'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 
+import { AuthProvider } from './auth/AuthContext'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { GenerationOverlay } from './components/generation/GenerationOverlay'
 import { AppShell, ScrollManager } from './components/layout/AppShell'
+import { AccountPage, AuthPage } from './pages/AuthPage'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { TripPage } from './pages/TripPage'
@@ -35,14 +37,19 @@ const App = () => (
       <BrowserRouter basename={getBasename()}>
         <ErrorBoundary>
           <ScrollManager />
-          <AppShell>
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/trips" element={<TripsPage />} />
-              <Route path="/trip/:id" element={<TripPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-          </AppShell>
+          <AuthProvider>
+            <AppShell>
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/trips" element={<TripsPage />} />
+                <Route path="/register" element={<AuthPage key="register" mode="register" />} />
+                <Route path="/login" element={<AuthPage key="login" mode="login" />} />
+                <Route path="/account" element={<AccountPage />} />
+                <Route path="/trip/:id" element={<TripPage />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </AppShell>
+          </AuthProvider>
           <GenerationOverlay />
         </ErrorBoundary>
       </BrowserRouter>

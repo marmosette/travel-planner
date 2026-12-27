@@ -3,10 +3,11 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 
+import { useAuth } from '../../auth/AuthContext'
 import { Icon } from '../ui/Icon'
 import { Logo } from './Logo'
 
-const links = [
+const baseLinks = [
   { label: 'Как это работает', to: '/#how' },
   { label: 'Направления', to: '/#destinations' },
   { label: 'Мои поездки', to: '/trips' },
@@ -16,6 +17,8 @@ export const Navbar = () => {
   const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
   const location = useLocation()
+  const { user } = useAuth()
+  const links = [...baseLinks, user ? { label: 'Профиль', to: '/account' } : { label: 'Войти', to: '/login' }]
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 18)
