@@ -36,7 +36,7 @@ export function createRenderApi(env, client = createClient(env)) {
   const catalogue = createService({ AI_ENABLED: 'false' })
   const assistant = createService(env, client)
   const aiLimit = limitPerMinute(12)
-  const auth = createAuth({ file: env.ATLAS_USERS_FILE })
+  const auth = createAuth({ url: env.DATABASE_URL, file: env.ATLAS_USERS_FILE })
   const authLimit = limitPerMinute(20)
   app.use((req, res, next) => {
     const origin = req.get('Origin')
@@ -76,7 +76,7 @@ export function createRenderApi(env, client = createClient(env)) {
         res.status(status).json(data)
       } catch (error) { next(error) }
     }
-    return req.method === 'POST' && req.path !== '/logout' ? authLimit(req, res, answer) : answer()
+    return ['/register', '/login'].includes(req.path) ? authLimit(req, res, answer) : answer()
   })
   app.use('/api', (req, res, next) => {
     const header = req.get('Authorization')

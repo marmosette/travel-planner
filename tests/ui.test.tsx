@@ -175,3 +175,18 @@ test('a render crash shows the error boundary', () => {
   for (const button of document.querySelectorAll('button')) fireEvent.click(button)
   console.error.mockRestore()
 })
+
+test('guest trips move to the account on request and leave the browser on logout', async () => {
+  const { data } = await service('POST', '/trips/generate', {
+    country: 'italy', startDate: '2030-05-05', endDate: '2030-05-12', budget: 250000, travelers: 2, interests: [], pace: 'calm',
+  })
+  localStorage.setItem('atlas.trips.v1', JSON.stringify([data.trip]))
+  open('/register')
+  type(/Имя/, 'Фауст')
+  type(/Почта/, 'trips@example.com')
+  type(/Пароль/, 'wertherwerther')
+  fireEvent.click(screen.getByText('Зарегистрироваться', { selector: 'button' }))
+  await waitFor(() => expect(JSON.parse(localStorage.getItem('atlas.account-trips'))).toEqual([data.trip.id]))
+  fireEvent.click(await screen.findByText('Выйти'))
+  await waitFor(() => expect(JSON.parse(localStorage.getItem('atlas.trips.v1'))).toEqual([]))
+})

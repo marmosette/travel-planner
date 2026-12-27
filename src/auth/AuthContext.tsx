@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
 
+import { useAccountTrips } from './useAccountTrips'
 import { api, type User } from '../services/api'
 
 interface Auth {
@@ -25,6 +26,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [])
+
+  useAccountTrips(user, loading)
 
   const value: Auth = {
     user,

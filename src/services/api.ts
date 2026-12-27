@@ -58,7 +58,7 @@ const request = async <T>(path: string, init?: RequestInit, timeoutMs = 90_000):
       },
     })
     if (response.status === 401) {
-      if (path === '/auth/me' && readToken() === bearer) writeToken('')
+      if ((path === '/auth/me' || path.startsWith('/auth/trips')) && readToken() === bearer) writeToken('')
       else if (!account && session === current) session = ''
     }
     const payload = await response.json().catch(() => null)
@@ -85,6 +85,10 @@ const signIn = async (path: string, body: object) => {
 }
 
 export const api = {
+  signedIn: () => Boolean(readToken()),
+  listTrips: () => request<{ trips: Trip[] }>('/auth/trips'),
+  saveTrip: (trip: Trip) => request('/auth/trips', { method: 'POST', body: JSON.stringify({ trip }) }),
+  deleteTrip: (id: string) => request('/auth/trips/delete', { method: 'POST', body: JSON.stringify({ id }) }),
   register: (name: string, email: string, password: string) => signIn('/auth/register', { name, email, password }),
   login: (email: string, password: string) => signIn('/auth/login', { email, password }),
   me: async () => (readToken() ? (await request<{ user: User }>('/auth/me')).user : null),

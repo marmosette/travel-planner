@@ -22,6 +22,10 @@ const tripsSlice = createSlice({
     removeTrip(state, action: PayloadAction<string>) {
       state.items = state.items.filter((item) => item.id !== action.payload)
     },
+    // Замена списка при входе и выходе: на сервер ничего не отправляет.
+    replaceTrips(state, action: PayloadAction<Trip[]>) {
+      state.items = action.payload.slice(0, 24)
+    },
     clearTrips(state) {
       state.items = []
     },

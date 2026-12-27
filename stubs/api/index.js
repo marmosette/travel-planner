@@ -2,7 +2,7 @@ const express = require('express')
 const { createService } = require('./service')
 const { createAuth } = require('./auth')
 const handle = createService(process.env)
-const auth = createAuth({ file: process.env.ATLAS_USERS_FILE || '.tmp/users.json' })
+const auth = createAuth({ url: process.env.DATABASE_URL, file: process.env.ATLAS_USERS_FILE || '.tmp/users.json' })
 const router = express.Router()
 router.use(async (req,res,next) => {
   try {

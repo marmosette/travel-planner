@@ -37,6 +37,7 @@
     "express": "^4.21.2",
     "framer-motion": "^11.18.2",
     "langchain-gigachat": "^0.0.18",
+    "pg": "^8.23.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-redux": "^9.2.0",

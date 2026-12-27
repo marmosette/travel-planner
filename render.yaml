@@ -16,6 +16,8 @@ services:
         value: GigaChat-3-Ultra
       - key: GIGACHAT_SCOPE
         value: GIGACHAT_API_PERS
+      - key: DATABASE_URL
+        sync: false
       - key: GIGACHAT_CREDENTIALS
         sync: false
       - key: ATLAS_DEMO_CODE
