@@ -1,4 +1,4 @@
-import test from 'node:test'
+
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { randomBytes } from 'node:crypto'
@@ -11,7 +11,9 @@ const demoChat={messages:[{role:'user', content:'Что посмотреть в 
 function post(data) {
   return {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)}
 }
-async function fixture(t, configured=true) {
+const cleanup=[]
+afterEach(()=>{ while(cleanup.length) cleanup.pop()() })
+async function fixture(configured=true) {
   let calls=0
   const client={configured,model:'fixture',async complete() {
     calls++
@@ -19,7 +21,7 @@ async function fixture(t, configured=true) {
   }}
   const server=createRenderApi(env,client).listen(0,'127.0.0.1')
   await once(server,'listening')
-  t.after(() => server.close())
+  cleanup.push(() => { server.closeAllConnections(); server.close() })
   const base='http://127.0.0.1:'+server.address().port
   const request = (path,options={},token) => fetch(base+'/api/'+path,{
     ...options,headers:{Origin:origin, ...options.headers, ...(token?{Authorization:'Bearer '+token}:{})},
@@ -27,8 +29,8 @@ async function fixture(t, configured=true) {
   return {base,request,calls:()=>calls}
 }
 
-test('BroJS can preflight API calls. Unlisted origins do not reach the assistant',async t=>{
-  const {request,calls}=await fixture(t)
+test('BroJS can preflight API calls. Unlisted origins do not reach the assistant',async ()=>{
+  const {request,calls}=await fixture()
   const preflight=await request('assistant/chat',{method:'OPTIONS',headers:{'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,content-type'}})
   assert.equal(preflight.status,204)
   assert.equal(preflight.headers.get('access-control-allow-origin'),origin)
@@ -39,8 +41,8 @@ test('BroJS can preflight API calls. Unlisted origins do not reach the assistant
   assert.equal(calls(),0)
 })
 
-test('Access code unlocks the AI. Anonymous traffic only uses the catalogue',async t=>{
-  const {request,calls}=await fixture(t)
+test('Access code unlocks the AI. Anonymous traffic only uses the catalogue',async ()=>{
+  const {request,calls}=await fixture()
   const health=await request('health')
   assert.equal(health.status,200)
   assert.ok(!(await health.text()).includes(env.ATLAS_DEMO_CODE))
@@ -64,9 +66,9 @@ test('Access code unlocks the AI. Anonymous traffic only uses the catalogue',asy
   assert.equal(calls(),1)
 })
 
-test('Render never silently publishes an unprotected GigaChat client',async t=>{
+test('Render never silently publishes an unprotected GigaChat client',async ()=>{
   assert.throws(()=>createRenderApi({},{configured:true}),/ATLAS_DEMO_CODE/)
-  const {request}=await fixture(t,false)
+  const {request}=await fixture(false)
   const status=await (await request('assistant/status')).json()
   assert.equal(status.configured,false)
   assert.equal(status.accessRequired,false)
@@ -76,8 +78,8 @@ test('Render never silently publishes an unprotected GigaChat client',async t=>{
   assert.equal((await request('trips/'+reply.trip.id)).status,200)
 })
 
-test('Setup verifies Atlas, CORS and authentication before using the public URL',async t=>{
-  const {base}=await fixture(t)
+test('Setup verifies Atlas, CORS and authentication before using the public URL',async ()=>{
+  const {base}=await fixture()
   const host='https://test-setup.onrender.com'
   const local=(url,options)=>fetch(base+new URL(url).pathname,options)
   assert.equal(await verifyAddress(host+'/api/',local),host)
@@ -88,11 +90,8 @@ test('Setup verifies Atlas, CORS and authentication before using the public URL'
   await assert.rejects(verifyAddress(host,async()=>new Response('<html>',{headers:{'Access-Control-Allow-Origin':origin}})),/Атласа/)
 })
 
-test('Browser client chooses Render on BroJS, keeps local API locally and forgets expired sessions', async t=>{
-  const {base,calls}=await fixture(t)
-  const {default:ts}=await import('typescript')
-  const {readFileSync}=await import('node:fs')
-  const {runInNewContext}=await import('node:vm')
+test('Browser client chooses Render on BroJS, keeps local API locally and forgets expired sessions', async ()=>{
+  const {base,calls}=await fixture()
   const renderOrigin='https://atlas-test.onrender.com'
   const targets=[]
   const window={location:{hostname:'ift-1.brojs.ru'},setTimeout,clearTimeout,__BROJS_CONFIG__:{config:{'travelplanner.api':'/api'}}}
@@ -102,20 +101,20 @@ test('Browser client chooses Render on BroJS, keeps local API locally and forget
     assert.ok(url.startsWith(renderOrigin + '/api/'))
     const headers={...options.headers, Origin:origin}
     if (headers.Authorization && invalidate) headers.Authorization='Bearer invalid'
-    return fetch(base+new URL(url).pathname,{...options,headers})
+    return realFetch(base+new URL(url).pathname,{...options,headers})
   }
-  function load(name, deps) {
-    const source=readFileSync(new URL('../src/services/'+name+'.ts',import.meta.url),'utf8')
-    const {outputText}=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS,esModuleInterop:true}})
-    const exports={}
-    runInNewContext(outputText,{exports,require:id=>deps[id],window,fetch:transport,AbortController,DOMException})
-    return exports
-  }
-  const urls=load('apiBaseUrl',{'./render.json':{url:renderOrigin}})
+  const saved={window:global.window,fetch:global.fetch}
+  const realFetch=global.fetch
+  cleanup.push(()=>{ Object.assign(global,saved) })
+  global.window=window
+  global.fetch=(url,options)=>url.startsWith(renderOrigin) ? transport(url,options) : realFetch(url,options)
+  jest.resetModules()
+  jest.doMock('../src/services/render.json',()=>({url:renderOrigin}))
+  const urls=require('../src/services/apiBaseUrl')
   assert.equal(urls.getApiBaseUrl('localhost'),'/api')
   assert.equal(urls.getApiBaseUrl('127.0.0.1'),'/api')
   assert.equal(urls.getApiBaseUrl('ift-1.brojs.ru','/api'),renderOrigin+'/api')
-  const {api}=load('api',{'./apiBaseUrl':urls})
+  const {api}=require('../src/services/api')
   assert.equal((await api.status()).accessRequired,true)
   assert.equal((await api.getCountries()).countries.length,16)
   await api.unlock(env.ATLAS_DEMO_CODE)

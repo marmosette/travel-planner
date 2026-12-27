@@ -48,6 +48,7 @@
 ```sh
 npm ci --legacy-peer-deps
 npm test
+npm run test:coverage
 npm start
 ```
 

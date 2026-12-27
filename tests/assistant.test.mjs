@@ -1,7 +1,5 @@
-import { test } from 'node:test'
+
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-const require = createRequire(import.meta.url)
 const { createClient }=require('../stubs/api/gigachat')
 const { createService }=require('../stubs/api/service')
 const { COUNTRIES }=require('../stubs/api/catalog')

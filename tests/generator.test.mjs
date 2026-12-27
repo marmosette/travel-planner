@@ -1,8 +1,6 @@
-import { test } from 'node:test'
-import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
 
-const require = createRequire(import.meta.url)
+import assert from 'node:assert/strict'
+
 const { generatePlan, normalizeRequest } = require('../stubs/api/generator.js')
 const { extractJson } = require('../stubs/api/ai.js')
 
