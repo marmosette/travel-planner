@@ -53,11 +53,11 @@ test('register, open profile, log out and log in', async () => {
   expect(await screen.findByRole('heading', { name: 'Фауст' })).toBeTruthy()
 })
 
-test('closed registration redirects to login', async () => {
-  ;(window as any).__BROJS_CONFIG__ = { features: { travelplanner: { 'auth': { value: 'false' } } } }
-  open('/register')
-  expect(await screen.findByRole('heading', { name: 'Вход' })).toBeTruthy()
-  expect(screen.queryByText('Зарегистрироваться')).toBeNull()
+test.each(['/register', '/login', '/account'])('with accounts switched off %s leads home and the menu has no sign-in', async (path) => {
+  ;(window as any).__BROJS_CONFIG__ = { features: { travelplanner: { auth: { value: 'false' } } } }
+  open(path)
+  await waitFor(() => expect(window.location.pathname).toBe('/'))
+  expect(screen.queryByText('Войти')).toBeNull()
 })
 
 test('guest is sent from profile to login', async () => {
@@ -133,25 +133,20 @@ test('an invalid draft is not sent', async () => {
   expect(window.location.pathname).toBe('/')
 })
 
-test('chat unlocks AI, shows errors and keeps the typed message', async () => {
+test('chat offers sign-in for AI and keeps the typed message on failure', async () => {
   const { api, ApiError } = require('../src/services/api')
   jest.spyOn(api, 'status').mockResolvedValue({ configured: false, accessRequired: true })
-  const unlock = jest.spyOn(api, 'unlock').mockRejectedValueOnce(Error('плохой код')).mockResolvedValue(undefined)
-  jest.spyOn(api, 'chat').mockRejectedValueOnce(new ApiError('сеанс истёк', 401))
+  jest.spyOn(api, 'chat').mockRejectedValueOnce(new ApiError('лимит', 429))
   open('/')
   fireEvent.click(screen.getByLabelText(/открыть чат/))
-  fireEvent.click(await screen.findByText('Включить ИИ'))
-  const code = () => screen.getByLabelText('Код демонстрации')
-  for (const value of ['a'.repeat(16), 'b'.repeat(16)]) {
-    fireEvent.change(code(), { target: { value } })
-    await act(async () => { fireEvent.keyDown(code(), { key: 'Enter' }) })
-  }
-  expect(unlock).toHaveBeenCalledTimes(2)
+  const signIn = await screen.findByText('Войти, чтобы включить ИИ')
   const message = screen.getByLabelText('Сообщение Атласу')
   fireEvent.change(message, { target: { value: 'привет' } })
   await act(async () => { fireEvent.keyDown(message, { key: 'Enter' }) })
-  expect(screen.getByText('сеанс истёк')).toBeTruthy()
+  expect(screen.getByText('лимит')).toBeTruthy()
   expect(message.value).toBe('привет')
+  fireEvent.click(signIn)
+  await waitFor(() => expect(window.location.pathname).toBe('/login'))
 }, 60000)
 
 test('cancelled deletion keeps the trip', async () => {

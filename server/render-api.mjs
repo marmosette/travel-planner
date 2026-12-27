@@ -1,5 +1,4 @@
 import express from 'express'
-import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createService } from '../stubs/api/service.js'
 import { createClient } from '../stubs/api/gigachat.js'
 import { createAuth } from '../stubs/api/auth.js'
@@ -26,16 +25,20 @@ export function createRenderApi(env, client = createClient(env)) {
   const app = express()
   app.disable('x-powered-by')
   const origins = new Set((env.CORS_ORIGINS || defaultOrigin).split(',').map(s => s.trim()).filter(Boolean))
-  const code = (env.ATLAS_DEMO_CODE || '').trim()
-  if (client.configured && (!/^[\x21-\x7e]{16,64}$/.test(code) ||
-    [env.GIGACHAT_CREDENTIALS, env.GIGACHAT_AUTH_KEY].some(key => key?.trim().replace(/^Basic\s+/i, '') === code))) {
-    throw Error('Задайте отдельный ATLAS_DEMO_CODE из 16–64 латинских букв, цифр или знаков без пробелов.')
-  }
-  const expected = Buffer.from(code)
-  const sessions = new Map()
   const catalogue = createService({ AI_ENABLED: 'false' })
   const assistant = createService(env, client)
   const aiLimit = limitPerMinute(12)
+  // Зарегистрироваться может кто угодно, поэтому квота GigaChat ограничена на человека и на весь сервер.
+  const usage = new Map()
+  const allow = userId => {
+    const day = new Date().toISOString().slice(0, 10)
+    if (usage.day !== day) { usage.clear(); usage.day = day; usage.total = 0 }
+    const count = usage.get(userId) || 0
+    if (count >= 30 || usage.total >= 200) return false
+    usage.set(userId, count + 1)
+    usage.total++
+    return true
+  }
   const auth = createAuth({ url: env.DATABASE_URL, file: env.ATLAS_USERS_FILE })
   const authLimit = limitPerMinute(20)
   app.use((req, res, next) => {
@@ -57,17 +60,7 @@ export function createRenderApi(env, client = createClient(env)) {
     res.json({ ok: true, service: 'travelplanner', apiVersion: 2, aiConfigured: client.configured })
   })
   app.use(express.json({limit: '128kb'}))
-  app.post('/api/assistant/session', limitPerMinute(10), (req, res) => {
-    const input = Buffer.from(typeof req.body?.code === 'string' ? req.body.code : '')
-    if (!client.configured || !code || input.length !== expected.length || !timingSafeEqual(input, expected)) {
-      return reject(res, 401, 'Проверь код доступа к демонстрации.')
-    }
-    const token = randomBytes(32).toString('hex')
-    if (sessions.size >= 32) sessions.delete(sessions.keys().next().value)
-    sessions.set(token, Date.now() + 4 * 60 * 60 * 1000)
-    res.json({token})
-  })
-  // Учётные записи не связаны с кодом демонстрации GigaChat, поэтому маршруты стоят раньше его проверки.
+  // Маршруты учётных записей.
   app.use('/api/auth', (req, res, next) => {
     const answer = async () => {
       try {
@@ -78,16 +71,18 @@ export function createRenderApi(env, client = createClient(env)) {
     }
     return ['/register', '/login'].includes(req.path) ? authLimit(req, res, answer) : answer()
   })
-  app.use('/api', (req, res, next) => {
-    const header = req.get('Authorization')
-    const token = header?.match(/^Bearer ([0-9a-f]{64})$/)?.[1]
-    const authorized = !!token && sessions.get(token) > Date.now()
-    if (header && !authorized) return reject(res, 401, 'Сеанс истёк. Введи код доступа в чате ещё раз.')
+  app.use('/api', async (req, res, next) => {
+    let user
+    try {
+      // Без действующего входа запрос обслуживается как гостевой: только каталог.
+      const header = req.get('Authorization')
+      if (header) user = (await auth('GET', '/auth/me', undefined, header)).data.user
+    } catch (error) { return next(error) }
+    const authorized = Boolean(user) && client.configured
     if (req.method === 'GET' && req.path === '/assistant/status') {
       return res.json({
-        configured: authorized && client.configured,
+        configured: authorized,
         accessRequired: client.configured && !authorized,
-        session: authorized,
         provider: 'GigaChat',
       })
     }
@@ -99,7 +94,9 @@ export function createRenderApi(env, client = createClient(env)) {
         res.status(status).json(data)
       } catch (error) { next(error) }
     }
-    if (authorized && req.method === 'POST') return aiLimit(req, res, answer)
+    if (authorized && req.method === 'POST') {
+      return aiLimit(req, res, () => allow(user.id) ? answer() : reject(res, 429, 'Дневной лимит запросов к ИИ исчерпан.'))
+    }
     return answer()
   })
   app.use((err, req, res, next) => {

@@ -1,14 +1,13 @@
 import type { AssistantReply, ChatMessage, CountriesResponse, GenerateResponse, Trip, TripRequest } from '../types'
 import { getApiBaseUrl } from './apiBaseUrl'
+import { isEnabled } from './features'
 
 const config = typeof window === 'undefined' ? undefined : (window as Window & { __BROJS_CONFIG__?: { config?: Record<string, string> } }).__BROJS_CONFIG__
 const API_BASE = getApiBaseUrl(typeof window === 'undefined' ? '' : window.location.hostname, config?.config?.['travelplanner.api'])
 const render = /^https:\/\/[a-z0-9-]+\.onrender\.com\/api$/.test(API_BASE)
-// Keep only a short-lived access token, in memory. Refreshing the tab logs out.
-let session = ''
-
 const TOKEN_KEY = 'atlas.auth'
 const readToken = () => {
+  if (!isEnabled('auth')) return ''
   try { return localStorage.getItem(TOKEN_KEY) || '' } catch { return '' }
 }
 const writeToken = (token: string) => {
@@ -27,7 +26,6 @@ export interface User {
 export interface AssistantStatus {
   configured: boolean
   accessRequired?: boolean
-  session?: boolean
 }
 
 export class ApiError extends Error {
@@ -44,8 +42,8 @@ const request = async <T>(path: string, init?: RequestInit, timeoutMs = 90_000):
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), timeoutMs)
   const account = path.startsWith('/auth/')
-  const current = session
-  const bearer = account ? readToken() : render && path !== '/assistant/session' ? current : ''
+  // Вход в аккаунт заодно открывает ИИ на сервере.
+  const bearer = account || render ? readToken() : ''
   try {
     const response = await fetch(API_BASE + path, {
       ...init,
@@ -57,9 +55,8 @@ const request = async <T>(path: string, init?: RequestInit, timeoutMs = 90_000):
         ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}),
       },
     })
-    if (response.status === 401) {
-      if ((path === '/auth/me' || path.startsWith('/auth/trips')) && readToken() === bearer) writeToken('')
-      else if (!account && session === current) session = ''
+    if (response.status === 401 && (path === '/auth/me' || path.startsWith('/auth/trips')) && readToken() === bearer) {
+      writeToken('')
     }
     const payload = await response.json().catch(() => null)
     if (!payload || typeof payload !== 'object') {
@@ -98,23 +95,7 @@ export const api = {
     catch { /* Сессия на сервере истечёт сама. */ }
     finally { writeToken('') }
   },
-  status: async (): Promise<AssistantStatus> => {
-    const load = () => request<AssistantStatus>('/assistant/status', undefined, render ? 85_000 : 10000)
-    try { return await load() }
-    catch (error) {
-      if (render && error instanceof ApiError && error.status === 401) return load()
-      throw error
-    }
-  },
-  unlock: async (code: string) => {
-    if (!render || !/^[\x21-\x7e]{16,64}$/.test(code)) throw new ApiError('Введи отдельный код демонстрации из Render.', 400)
-    const result = await request<{token: string}>('/assistant/session', {
-      method: 'POST', body: JSON.stringify({code}),
-    })
-    if (!/^[a-f0-9]{64}$/.test(result.token)) throw new ApiError('Сервер не подтвердил доступ.')
-    session = result.token
-  },
-  lock: () => { session = '' },
+  status: () => request<AssistantStatus>('/assistant/status', undefined, render ? 85_000 : 10000),
   chat: (messages: ChatMessage[]) => request<AssistantReply>('/assistant/chat', {
     method: 'POST',
     body: JSON.stringify({messages: messages.slice(-16).map(({role,content}) => ({role,content:content.slice(0,4000)}))}),

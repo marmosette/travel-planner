@@ -3,6 +3,7 @@ import { useStore } from 'react-redux'
 
 import { accountTrips, setAccountTrips } from '../services/accountTrips'
 import { api, type User } from '../services/api'
+import { isEnabled } from '../services/features'
 import type { RootState } from '../store'
 import { tripsActions } from '../store/tripsSlice'
 import type { Trip } from '../types'
@@ -12,7 +13,8 @@ export const useAccountTrips = (user: User | null, loading: boolean) => {
   const userId = user?.id
 
   useEffect(() => {
-    if (loading) return
+    // При выключенных учётных записях поездки в браузере не трогаем.
+    if (loading || !isEnabled('auth')) return
     const local = () => store.getState().trips.items
 
     if (!userId) {

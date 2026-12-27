@@ -23,9 +23,8 @@ export const AuthPage = ({ mode }: { mode: 'login' | 'register' }) => {
   const [busy, setBusy] = useState(false)
   const signup = mode === 'register'
 
-  const registrationOpen = isEnabled('auth')
   if (user) return <Navigate to="/account" replace />
-  if (signup && !registrationOpen) return <Navigate to="/login" replace />
+  if (!isEnabled('auth')) return <Navigate to="/" replace />
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -71,20 +70,19 @@ export const AuthPage = ({ mode }: { mode: 'login' | 'register' }) => {
           <Button type="submit" isLoading={busy}>{signup ? 'Зарегистрироваться' : 'Войти'}</Button>
         </VStack>
       </form>
-      {registrationOpen && (
-        <Text mt={5} color="muted">
-          {signup ? 'Уже есть учётная запись? ' : 'Нет учётной записи? '}
-          <Link to={signup ? '/login' : '/register'} style={{ textDecoration: 'underline' }}>
-            {signup ? 'Войти' : 'Зарегистрироваться'}
-          </Link>
-        </Text>
-      )}
+      <Text mt={5} color="muted">
+        {signup ? 'Уже есть учётная запись? ' : 'Нет учётной записи? '}
+        <Link to={signup ? '/login' : '/register'} style={{ textDecoration: 'underline' }}>
+          {signup ? 'Войти' : 'Зарегистрироваться'}
+        </Link>
+      </Text>
     </Panel>
   )
 }
 
 export const AccountPage = () => {
   const { user, loading, logout } = useAuth()
+  if (!isEnabled('auth')) return <Navigate to="/" replace />
   if (loading) return <Panel title="Профиль"><Text>Проверяем вход…</Text></Panel>
   if (!user) return <Navigate to="/login" replace />
   return (

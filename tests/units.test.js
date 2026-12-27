@@ -133,7 +133,6 @@ test('API client turns failures into readable errors', async () => {
   await expect(api.getCountries()).rejects.toMatchObject({ status: 408 })
   fetch.mockRejectedValueOnce(Error('net'))
   await expect(api.getCountries()).rejects.toMatchObject({ status: 503 })
-  await expect(api.unlock('short')).rejects.toMatchObject({ status: 400 })
   await expect(api.me()).resolves.toBeNull()
   localStorage.setItem('atlas.auth', 'stale')
   fetch.mockResolvedValueOnce(answer(401, { error: 'нет' }))

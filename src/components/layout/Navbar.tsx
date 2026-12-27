@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 
 import { useAuth } from '../../auth/AuthContext'
+import { isEnabled } from '../../services/features'
 import { Icon } from '../ui/Icon'
 import { Logo } from './Logo'
 
@@ -18,7 +19,8 @@ export const Navbar = () => {
   const [open, setOpen] = useState(false)
   const location = useLocation()
   const { user } = useAuth()
-  const links = [...baseLinks, user ? { label: 'Профиль', to: '/account' } : { label: 'Войти', to: '/login' }]
+  const account = user ? { label: 'Профиль', to: '/account' } : { label: 'Войти', to: '/login' }
+  const links = isEnabled('auth') ? [...baseLinks, account] : baseLinks
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 18)

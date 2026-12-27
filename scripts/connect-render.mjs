@@ -31,7 +31,7 @@ export async function verifyAddress(value, send = fetch) {
   await probe('assistant/chat', 'OPTIONS')
   const status = await probe('assistant/status')
   if (typeof status?.configured !== 'boolean' || status.provider !== 'GigaChat') throw Error('Чат недоступен.')
-  if (!health.aiConfigured || !status.accessRequired) throw Error('В Render проверь GIGACHAT_CREDENTIALS и ATLAS_DEMO_CODE.')
+  if (!health.aiConfigured || !status.accessRequired) throw Error('В Render проверь GIGACHAT_CREDENTIALS.')
   return url
 }
 

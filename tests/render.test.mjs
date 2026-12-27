@@ -1,12 +1,12 @@
 
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { randomBytes } from 'node:crypto'
 import { createRenderApi } from '../server/render-api.mjs'
 import { verifyAddress } from '../scripts/connect-render.mjs'
 
 const origin='https://ift-1.brojs.ru'
-const env={ATLAS_DEMO_CODE:randomBytes(16).toString('hex')}
+const env={}
+const person={name:'Фауст',email:'faust@example.com',password:'wertherwerther'}
 const demoChat={messages:[{role:'user', content:'Что посмотреть в Киото?'}]}
 function post(data) {
   return {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)}
@@ -41,33 +41,37 @@ test('BroJS can preflight API calls. Unlisted origins do not reach the assistant
   assert.equal(calls(),0)
 })
 
-test('Access code unlocks the AI. Anonymous traffic only uses the catalogue',async ()=>{
+test('Signing in unlocks the AI. Guests only use the catalogue',async ()=>{
   const {request,calls}=await fixture()
-  const health=await request('health')
-  assert.equal(health.status,200)
-  assert.ok(!(await health.text()).includes(env.ATLAS_DEMO_CODE))
   const status=await (await request('assistant/status')).json()
   assert.equal(status.accessRequired,true)
   assert.equal(status.configured,false)
-  const anon=await (await request('assistant/chat',post(demoChat))).json()
+  const anon=await (await request('assistant/chat',post(demoChat),'0'.repeat(64))).json()
   assert.equal(anon.provider,'atlas')
-  assert.match(anon.reply,/Киото/)
-  assert.equal((await request('assistant/session',post({code:'wrong'}))).status,401)
-  assert.equal((await request('assistant/chat',post(demoChat),'wrong')).status,401)
   assert.equal(calls(),0)
-  const {token}=await (await request('assistant/session',post({code:env.ATLAS_DEMO_CODE}))).json()
-  assert.equal(token.length,64)
-  const authStatus=await (await request('assistant/status',{},token)).json()
-  assert.equal(authStatus.configured,true)
-  assert.equal(authStatus.session,true)
+  const {token}=await (await request('auth/register',post(person))).json()
+  assert.equal((await (await request('assistant/status',{},token)).json()).configured,true)
   const message=await (await request('assistant/chat',post(demoChat),token)).json()
   assert.equal(message.provider,'gigachat')
-  assert.equal(message.reply,'Вызов учебной модели.')
   assert.equal(calls(),1)
 })
 
-test('Render never silently publishes an unprotected GigaChat client',async ()=>{
-  assert.throws(()=>createRenderApi({},{configured:true}),/ATLAS_DEMO_CODE/)
+test('One account cannot spend the whole AI quota',async ()=>{
+  jest.useFakeTimers({doNotFake:['nextTick','setImmediate','setTimeout','clearTimeout','setInterval','clearInterval','queueMicrotask']})
+  cleanup.push(()=>jest.useRealTimers())
+  jest.setSystemTime(new Date('2030-01-01T00:00:00Z'))
+  const {request}=await fixture()
+  const {token}=await (await request('auth/register',post(person))).json()
+  const statuses=[]
+  for(let i=0;i<31;i++){
+    jest.setSystemTime(Date.now()+10_000)
+    statuses.push((await request('assistant/chat',post(demoChat),token)).status)
+  }
+  assert.equal(statuses.filter(s=>s===200).length,30)
+  assert.equal(statuses[30],429)
+})
+
+test('Without GigaChat the catalogue still works',async ()=>{
   const {request}=await fixture(false)
   const status=await (await request('assistant/status')).json()
   assert.equal(status.configured,false)
@@ -95,12 +99,10 @@ test('Browser client chooses Render on BroJS, keeps local API locally and forget
   const renderOrigin='https://atlas-test.onrender.com'
   const targets=[]
   const window={location:{hostname:'ift-1.brojs.ru'},setTimeout,clearTimeout,__BROJS_CONFIG__:{config:{'travelplanner.api':'/api'}}}
-  let invalidate=false
   async function transport(url,options) {
     targets.push(url)
     assert.ok(url.startsWith(renderOrigin + '/api/'))
     const headers={...options.headers, Origin:origin}
-    if (headers.Authorization && invalidate) headers.Authorization='Bearer invalid'
     return realFetch(base+new URL(url).pathname,{...options,headers})
   }
   const saved={window:global.window,fetch:global.fetch}
@@ -117,16 +119,13 @@ test('Browser client chooses Render on BroJS, keeps local API locally and forget
   const {api}=require('../src/services/api')
   assert.equal((await api.status()).accessRequired,true)
   assert.equal((await api.getCountries()).countries.length,16)
-  await api.unlock(env.ATLAS_DEMO_CODE)
-  assert.equal((await api.status()).session,true)
+  const storage={}
+  global.localStorage={getItem:k=>storage[k]??null,setItem:(k,v)=>{storage[k]=v},removeItem:k=>{delete storage[k]}}
+  cleanup.push(()=>{ delete global.localStorage })
+  await api.register(person.name,person.email,person.password)
+  assert.equal((await api.status()).configured,true)
   assert.equal((await api.chat(demoChat.messages)).provider,'gigachat')
-  invalidate=true
-  assert.equal((await api.status()).accessRequired,true)
-  assert.equal((await api.chat(demoChat.messages)).provider,'atlas')
-  invalidate=false
-  await api.unlock(env.ATLAS_DEMO_CODE)
-  api.lock()
+  await api.logout()
   assert.equal((await api.chat(demoChat.messages)).provider,'atlas')
   assert.equal(calls(),1)
-  assert.equal(targets.some(url=>url.includes(env.ATLAS_DEMO_CODE)),false)
 })
