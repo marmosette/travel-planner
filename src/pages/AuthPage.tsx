@@ -4,6 +4,7 @@ import { Link, Navigate } from 'react-router-dom'
 
 import { useAuth } from '../auth/AuthContext'
 import { PageTransition } from '../components/layout/AppShell'
+import { isEnabled } from '../services/features'
 
 const Panel = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <PageTransition>
@@ -22,7 +23,9 @@ export const AuthPage = ({ mode }: { mode: 'login' | 'register' }) => {
   const [busy, setBusy] = useState(false)
   const signup = mode === 'register'
 
+  const registrationOpen = isEnabled('auth.registration.enabled')
   if (user) return <Navigate to="/account" replace />
+  if (signup && !registrationOpen) return <Navigate to="/login" replace />
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -68,12 +71,14 @@ export const AuthPage = ({ mode }: { mode: 'login' | 'register' }) => {
           <Button type="submit" isLoading={busy}>{signup ? 'Зарегистрироваться' : 'Войти'}</Button>
         </VStack>
       </form>
-      <Text mt={5} color="muted">
-        {signup ? 'Уже есть учётная запись? ' : 'Нет учётной записи? '}
-        <Link to={signup ? '/login' : '/register'} style={{ textDecoration: 'underline' }}>
-          {signup ? 'Войти' : 'Зарегистрироваться'}
-        </Link>
-      </Text>
+      {registrationOpen && (
+        <Text mt={5} color="muted">
+          {signup ? 'Уже есть учётная запись? ' : 'Нет учётной записи? '}
+          <Link to={signup ? '/login' : '/register'} style={{ textDecoration: 'underline' }}>
+            {signup ? 'Войти' : 'Зарегистрироваться'}
+          </Link>
+        </Text>
+      )}
     </Panel>
   )
 }

@@ -11,6 +11,7 @@ import { validateDraft } from '../../utils/validation'
 import { Icon } from '../ui/Icon'
 import { BudgetField, ErrorText, FieldLabel, InterestChips, PaceSelector, TravelersField } from './fields'
 import { PlannerChat } from './PlannerChat'
+import { isEnabled } from '../../services/features'
 import { CountrySelect } from './CountrySelect'
 import { DateRangePicker } from './DateRangePicker'
 
@@ -78,35 +79,39 @@ export const PlannerForm = ({ countries, loading }: PlannerFormProps) => {
       position="relative"
       scrollMarginTop="96px"
     >
-      <Box
-        as="button"
-        type="button"
-        title="Открыть чат с Атласом"
-        aria-label="GigaChat — открыть чат с Атласом"
-        aria-haspopup="dialog"
-        aria-expanded={chatOpen}
-        onClick={() => setChatOpen(true)}
-        _hover={{ textDecoration: 'underline' }}
-        position="absolute"
-        top={{ base: 5, md: 8 }}
-        right={{ base: 5, md: 8 }}
-        display="inline-flex"
-        alignItems="center"
-        gap={1.5}
-        bg="rgba(201,111,74,0.1)"
-        color="terracottaDark"
-        borderRadius="999px"
-        px={2.5}
-        py={1}
-        fontSize="9px"
-        fontWeight={800}
-        letterSpacing="0.1em"
-        textTransform="uppercase"
-      >
-        <Icon name="sparkles" size={12} />
-        GigaChat
-      </Box>
-      <PlannerChat isOpen={chatOpen} onClose={() => setChatOpen(false)} countries={countries} />
+      {isEnabled('trip.gigachat.enabled') && (
+        <>
+          <Box
+            as="button"
+            type="button"
+            title="Открыть чат с Атласом"
+            aria-label="GigaChat — открыть чат с Атласом"
+            aria-haspopup="dialog"
+            aria-expanded={chatOpen}
+            onClick={() => setChatOpen(true)}
+            _hover={{ textDecoration: 'underline' }}
+            position="absolute"
+            top={{ base: 5, md: 8 }}
+            right={{ base: 5, md: 8 }}
+            display="inline-flex"
+            alignItems="center"
+            gap={1.5}
+            bg="rgba(201,111,74,0.1)"
+            color="terracottaDark"
+            borderRadius="999px"
+            px={2.5}
+            py={1}
+            fontSize="9px"
+            fontWeight={800}
+            letterSpacing="0.1em"
+            textTransform="uppercase"
+          >
+            <Icon name="sparkles" size={12} />
+            GigaChat
+          </Box>
+          <PlannerChat isOpen={chatOpen} onClose={() => setChatOpen(false)} countries={countries} />
+        </>
+      )}
 
       <Flex justify="space-between" align="flex-start" gap={4} mb={{ base: 6, md: 7 }} pr={{ base: 0, sm: 20 }}>
         <Box>
